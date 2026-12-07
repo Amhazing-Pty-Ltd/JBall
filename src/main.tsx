@@ -7,6 +7,7 @@ import { registerSW } from 'virtual:pwa-register'
 import App from './App'
 import './index.css'
 import { isDevSite } from './lib/env'
+import { requestReload } from './lib/update'
 import { startPersistence, store } from './store/store'
 import { DevRibbon } from './ui/DevRibbon'
 
@@ -14,7 +15,7 @@ import { DevRibbon } from './ui/DevRibbon'
 if (isDevSite()) document.title = `DEV · ${document.title}`
 
 // Registered here rather than by an injected script, so the CSP keeps script-src 'self'.
-registerSW({ immediate: true })
+registerSW({ immediate: true, onNeedReload: () => requestReload(() => window.location.reload()) })
 
 // Amhazing yellow (#FFE800, the brand's canonical yellow) at shade 6.
 const brand: MantineColorsTuple = ['#fffde1', '#fff9b8', '#fff48a', '#fff05c', '#ffec33', '#ffea14', '#ffe800', '#e0cc00', '#b8a700', '#8f8200']

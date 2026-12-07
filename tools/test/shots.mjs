@@ -223,6 +223,10 @@ async function desktop(browser) {
   await page.reload()
   await settle(page, 800)
   check(await page.evaluate(() => !!navigator.serviceWorker.controller), 'service worker controls the page')
+  // Without these a new build installs and then waits until every tab is
+  // closed, so returning players stay on the old one (src/lib/update.ts).
+  const swText = await (await page.request.get(`${BASE}/sw.js`)).text()
+  check(swText.includes('skipWaiting()') && swText.includes('clientsClaim()'), 'a new build takes over at once (sw.js calls skipWaiting and clientsClaim)')
   await ctx.setOffline(true)
   await page.reload()
   await settle(page, 800)

@@ -9,6 +9,7 @@ import { APP_VERSION } from '../shared/version'
 import { GameController, type Hud as HudState } from './game/controller'
 import { BUILD_SHORT } from './lib/env'
 import { KEEP, SCORES_TABLE, overflow, placeFor, ranked } from './lib/scores'
+import { setIdle } from './lib/update'
 import { store } from './store/store'
 import { HowToPlay } from './ui/HowToPlay'
 import { Hud } from './ui/Hud'
@@ -41,6 +42,11 @@ export default function App(): ReactElement {
   const seenHowTo = useValue('seenHowTo', store) === true
   const screenRef = useRef(screen)
   screenRef.current = screen
+
+  // A new build reloads the page only on the menu (src/lib/update.ts).
+  useEffect(() => {
+    setIdle(screen === 'menu')
+  }, [screen])
 
   const onEvent = useCallback((e: GameEvent) => {
     const g = ctl.current?.state

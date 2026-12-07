@@ -13,6 +13,7 @@
     "test:watch": "vitest",
     "worker:dev": "wrangler dev",
     "shots": "node tools/test/shots.mjs",
+    "update-check": "node tools/test/update.mjs",
     "icons": "node tools/icons/render.mjs",
     "deploy:dev": "wrangler deploy --env=\"\"",
     "deploy:production": "wrangler deploy --env production"

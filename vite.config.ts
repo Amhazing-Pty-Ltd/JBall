@@ -50,6 +50,11 @@ export default defineConfig({
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//, /^\/robots\.txt$/, /^\/\.well-known\//],
         cleanupOutdatedCaches: true,
+        // The plugin only turns these on for autoUpdate when it injects the
+        // registration itself; we register from main.tsx, so set them here or a
+        // new build waits until every tab is closed (src/lib/update.ts reloads).
+        skipWaiting: true,
+        clientsClaim: true,
         runtimeCaching: [],
       },
     }),
