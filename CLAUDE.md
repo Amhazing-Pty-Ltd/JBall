@@ -24,6 +24,8 @@ Address the user as "mate" at least once in every reply (the context canary).
   command line. Big features go on `feature/<name>` off `dev`.
 - **Versions** start at v0.1.0. The number lives in `package.json` and
   `shared/version.ts` (a test keeps them equal) and moves only on a cut.
+  Tag pushes are blocked from sessions, so a cut pushes a release branch
+  (`git push origin refs/heads/vX.Y.Z:refs/heads/vX.Y.Z`).
 - **Deploys are by hand**: Workers Builds is not connected, so a push deploys
   nothing. Redeploy dev with `npm run deploy:dev` after landing, and
   production with `npm run deploy:production` after each ff, each as a bare
@@ -34,14 +36,20 @@ Address the user as "mate" at least once in every reply (the context canary).
 
 ## Current state (20261207)
 
-- Repo created 20261207. `dev` holds v0.1.0 (unreleased); `main` does not
-  exist yet: the first ff creates it (`git push origin origin/dev:main`).
-- Dev is live at `jball-dev.amhazinggames.com`. Production has never been
-  deployed.
+- The GitHub repo is **`Amhazing-Pty-Ltd/Jumbuck`** (renamed from `JBall`
+  on 20261207; the old name redirects). Code, hosts and Worker names stay
+  `jball`. Default branch `dev`.
+- **Last cut: v0.1.0** (20261207), the first release: `main` and the release
+  branch `v0.1.0` both sit at 800cd6a.
+- **Both environments are live**, deployed by hand from the session:
+  production at `jball.amhazinggames.com` (first deploy 20261207, 800cd6a,
+  version 58a74c29) and dev at `jball-dev.amhazinggames.com` (same commit).
+  The browser drive passed 49/49 against production.
 - No accounts, no D1, no leaderboard yet: the Worker serves the PWA, answers
   `/api/health` and keeps dev out of search.
-- When production launches, add it to dash's `shared/monitors.ts`
-  (dash.amhazing.com uptime) with an `expect` string only a rendered page has.
+- Uptime: production is in dash's `shared/monitors.ts` (on dash `dev`,
+  proved with `checkTarget` against the live site); it starts watching on
+  dash's next ff and hand deploy, which is Harry's call.
 
 ## Stack (Insignia/SpellRR pattern, minus accounts)
 
@@ -132,8 +140,9 @@ and name the guide ids in the devlog fragment. Never run the upstream
 - Mantine modals fade in: wait ~350 ms before a screenshot.
 - The Worker entry exports only its default (`worker/entry.test.ts`).
 - **The `amhazinggames.com` zone has Web Analytics automatic setup on**, and
-  Cloudflare injects its beacon into our HTML at the edge (it does reach this
-  Worker). The CSP allows `static.cloudflareinsights.com` (script) and
+  Cloudflare injects its beacon into our HTML at the edge: on dev, where
+  every request runs through the Worker, and on production, where pages are
+  plain static assets. The CSP allows `static.cloudflareinsights.com` (script) and
   `cloudflareinsights.com` (connect); take those out and every page logs a
   CSP refusal, which fails the drive. Only a first load counts: after that
   the service worker serves its own `index.html`, which has no beacon. Only
