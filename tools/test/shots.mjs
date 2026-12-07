@@ -54,6 +54,13 @@ async function cellPoint(page, cx, cy) {
   )
 }
 
+/** Wait until the game reaches this status. */
+async function waitStatus(page, status, ms = 4000) {
+  const end = Date.now() + ms
+  while ((await state(page)).status !== status && Date.now() < end) await settle(page, 20)
+  return (await state(page)).status === status
+}
+
 /** Wait until no fence is going up (only one at a time can be built). */
 async function waitIdle(page, ms = 6000) {
   const end = Date.now() + ms
@@ -179,14 +186,18 @@ async function desktop(browser) {
   const p3 = await cellPoint(page, s2.w - 5, s2.h - 6)
   const before = await state(page)
   await page.mouse.click(p3.x, p3.y)
-  await settle(page, 3000)
+  // Enter pressed just as the level clears (a keyboard player building) must
+  // not skip the result: the dialog's button waits a moment.
+  if (await waitStatus(page, 'cleared')) await page.keyboard.press('Enter')
+  await settle(page, 400)
   const cleared = await page.getByRole('dialog', { name: 'Level 1 cleared' }).isVisible()
-  check(cleared, 'claiming 75% clears the level')
+  check(cleared, 'claiming 75% clears the level, and Enter pressed as it clears does not skip the result')
   if (!cleared) {
     console.log('  before', JSON.stringify(before), 'after', JSON.stringify(await state(page)))
     await page.screenshot({ path: `${OUT}/FAIL-clear.png` })
     throw new Error('level did not clear')
   }
+  await settle(page, 400) // the dialog's buttons wait 600 ms after it opens
   await page.screenshot({ path: `${OUT}/desktop-cleared.png` })
   await page.getByRole('button', { name: 'Next level', exact: true }).click()
   await settle(page)
@@ -200,8 +211,12 @@ async function desktop(browser) {
     g.lives = 1
     g.timeLeft = 0.2
   })
+  if (await waitStatus(page, 'over')) {
+    await page.keyboard.press('Space')
+    await page.keyboard.press('Enter')
+  }
   await settle(page, 800)
-  check(await page.getByRole('dialog', { name: 'Game over' }).isVisible(), 'the last life ends the game')
+  check(await page.getByRole('dialog', { name: 'Game over' }).isVisible() && (await state(page)).status === 'over', 'the last life ends the game, and Space or Enter as it ends does not skip the result')
   await page.screenshot({ path: `${OUT}/desktop-over.png` })
   const final = (await page.getByTestId('over-score').innerText()).trim()
   await page.getByRole('button', { name: 'Menu', exact: true }).click()
@@ -270,6 +285,58 @@ async function phone(browser, label, device, scheme) {
     }),
   )
   check(tools.every((t) => t.w >= 44 && t.h >= 44 && t.right <= vp.width), `${label}: HUD buttons are 44 px and on screen`)
+
+  if (label === 'phone-landscape') {
+    // A thumb resting on the edge of the canvas must not steal a tap, whether
+    // it lands during the tap or was there first; and lifting it builds nothing.
+    // (CDP: a touchEnd lifts the points it lists.)
+    const cdp = await ctx.newCDPSession(page)
+    const box = await page.locator('canvas.paddock').boundingBox()
+    const T = { x: box.x + box.width - 4, y: box.y + box.height - 30, id: 2 }
+    const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
+    for (const order of ['thumb lands mid-tap', 'thumb resting first']) {
+      await waitIdle(page)
+      await parkMob(page)
+      const open = await page.evaluate(() => {
+        const g = window.__jball.state
+        for (let y = 3; y < g.h - 3; y++) for (let x = 3; x < g.w - 3; x++) if (g.cells[y * g.w + x] === 0) return { x, y }
+        return null
+      })
+      const A = { ...(await cellPoint(page, open.x, open.y)), id: 1 }
+      if (order === 'thumb lands mid-tap') {
+        await touch('touchStart', [A])
+        await settle(page, 40)
+        await touch('touchStart', [A, T])
+      } else {
+        await touch('touchStart', [T])
+        await settle(page, 40)
+        await touch('touchStart', [T, A])
+      }
+      await settle(page, 40)
+      await touch('touchEnd', [A])
+      await settle(page, 100)
+      const built = (await state(page)).fence
+      await touch('touchEnd', [T])
+      check(built, `${label}: a tap builds with a resting thumb (${order})`)
+    }
+  }
+
+  if (label === 'phone') {
+    // Turned on its side between levels: the next level gets a paddock that fits.
+    const before = await state(page)
+    await page.evaluate(() => {
+      const g = window.__jball.state
+      g.fence = null
+      g.status = 'cleared'
+    })
+    await page.setViewportSize({ width: vp.height, height: vp.width })
+    await settle(page, 400)
+    await page.evaluate(() => window.__jball.nextLevel())
+    await settle(page, 300)
+    const after = await state(page)
+    check(after.w > after.h && after.level === 2 && after.score === before.score, `${label}: turned between levels, level 2 gets a wide paddock (${after.w}×${after.h}) and keeps the score`)
+    await page.screenshot({ path: `${OUT}/${label}-turned.png` })
+  }
   await ctx.close()
 }
 

@@ -25,6 +25,8 @@ const theme = createTheme({
   primaryColor: 'brand',
   primaryShade: 6,
   autoContrast: true,
+  // Dialogs fade and scale in; not for people who asked for less motion.
+  respectReducedMotion: true,
   defaultRadius: 'md',
   fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
 })

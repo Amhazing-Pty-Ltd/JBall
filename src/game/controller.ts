@@ -6,7 +6,7 @@
 import { advance, createGame, drainEvents, nextLevel, startFence, type Game, type GameEvent, type Orientation } from '../../engine/engine'
 import { botTurn } from '../../engine/bot'
 import { createRng, type Rng } from '../../engine/rng'
-import { fieldFor } from '../../engine/rules'
+import { fieldFor, type Field } from '../../engine/rules'
 import { Renderer, layoutFor, type Layout } from './render'
 
 export type Mode = 'attract' | 'play'
@@ -32,6 +32,17 @@ export interface ControllerEvents {
 const SWIPE_PX = 20
 const ATTRACT_LEVEL = 3
 
+/** A pointer down on the paddock: where it started, its swipe, and whether it is a resting finger. */
+interface Press {
+  x: number
+  y: number
+  cx: number
+  cy: number
+  touch: boolean
+  dragO: Orientation | null
+  rested: boolean
+}
+
 const randomSeed = (): number => (crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff) || 1
 
 export class GameController {
@@ -42,8 +53,9 @@ export class GameController {
   private paused = false
   private orientation: Orientation = 'v'
   private cursor: { cx: number; cy: number } | null = null
-  private down: { id: number; x: number; y: number; cx: number; cy: number; touch: boolean } | null = null
-  private dragO: Orientation | null = null
+  /** Pointers down on the paddock, oldest first. */
+  private presses = new Map<number, Press>()
+  private lastPointer = 'mouse'
   private layout: Layout = { s: 10, ox: 0, oy: 0 }
   private dpr = 1
   private raf = 0
@@ -94,15 +106,20 @@ export class GameController {
   }
 
   nextLevel(): void {
-    nextLevel(this.game)
+    const g = this.game
+    if (g.status !== 'cleared') return
+    // The phone may have turned since this paddock was dealt: deal the next
+    // level a shape that fits the screen now, keeping the score.
+    const field = this.fieldNow()
+    if (field.w === g.w && field.h === g.h) nextLevel(g)
+    else this.game = createGame({ seed: randomSeed(), w: field.w, h: field.h, level: g.level + 1, score: g.score })
     this.paused = false
     this.emitHud(true)
   }
 
   setPaused(paused: boolean): void {
     this.paused = paused
-    this.down = null
-    this.dragO = null
+    this.presses.clear()
   }
 
   toggleOrientation(): void {
@@ -124,9 +141,13 @@ export class GameController {
     return { ...this.layout, w: this.game.w, h: this.game.h }
   }
 
-  private freshGame(level: number): Game {
+  private fieldNow(): Field {
     const r = this.canvas.getBoundingClientRect()
-    const field = fieldFor(r.width > 0 && r.height > 0 ? r.width / r.height : 1.5)
+    return fieldFor(r.width > 0 && r.height > 0 ? r.width / r.height : 1.5)
+  }
+
+  private freshGame(level: number): Game {
+    const field = this.fieldNow()
     return createGame({ seed: randomSeed(), w: field.w, h: field.h, level })
   }
 
@@ -182,7 +203,7 @@ export class GameController {
       if (this.mode === 'play') this.on.onEvent(e)
     }
     this.layout = layoutFor(this.canvas.width / this.dpr, this.canvas.height / this.dpr, this.game.w, this.game.h)
-    const previewO = this.dragO ?? this.orientation
+    const previewO = [...this.presses.values()].at(-1)?.dragO ?? this.orientation
     this.renderer.draw(this.ctx, this.game, this.layout, this.dpr, now / 1000, {
       cursor: this.cursor,
       orientation: previewO,
@@ -231,46 +252,52 @@ export class GameController {
     }
 
     add(c, 'pointerdown', (e) => {
+      this.lastPointer = e.pointerType
       if (!this.inputOn || e.button !== 0) return
       const at = this.cellAt(e.clientX, e.clientY)
-      this.down = { id: e.pointerId, x: at.x, y: at.y, cx: at.cx, cy: at.cy, touch: e.pointerType !== 'mouse' }
-      this.dragO = null
+      this.presses.set(e.pointerId, { x: at.x, y: at.y, cx: at.cx, cy: at.cy, touch: e.pointerType !== 'mouse', dragO: null, rested: false })
       this.cursor = { cx: at.cx, cy: at.cy }
       c.setPointerCapture(e.pointerId)
     })
     add(c, 'pointermove', (e) => {
       const at = this.cellAt(e.clientX, e.clientY)
-      if (this.down && this.down.id === e.pointerId) {
-        const dx = at.x - this.down.x
-        const dy = at.y - this.down.y
-        this.dragO = Math.hypot(dx, dy) >= SWIPE_PX ? (Math.abs(dx) >= Math.abs(dy) ? 'h' : 'v') : null
+      const p = this.presses.get(e.pointerId)
+      if (p) {
+        const dx = at.x - p.x
+        const dy = at.y - p.y
+        p.dragO = Math.hypot(dx, dy) >= SWIPE_PX ? (Math.abs(dx) >= Math.abs(dy) ? 'h' : 'v') : null
         return
       }
       if (e.pointerType === 'mouse') this.cursor = { cx: at.cx, cy: at.cy }
     })
     add(c, 'pointerup', (e) => {
-      const d = this.down
-      if (!d || d.id !== e.pointerId) return
-      this.down = null
-      const o = this.dragO ?? this.orientation
-      if (this.dragO) this.setOrientation(this.dragO)
-      this.dragO = null
-      if (d.touch) this.cursor = null
-      this.build(d.cx, d.cy, o)
+      const p = this.presses.get(e.pointerId)
+      if (!p) return
+      this.presses.delete(e.pointerId)
+      // Any finger still down has outlasted this tap, so it is resting (a thumb
+      // holding the phone): lifting it later builds nothing. Either order works:
+      // thumb first then a tap, or a tap with a thumb landing mid-tap.
+      for (const other of this.presses.values()) other.rested = true
+      if (p.touch) this.cursor = null
+      if (p.rested) return
+      const o = p.dragO ?? this.orientation
+      if (p.dragO) this.setOrientation(p.dragO)
+      this.build(p.cx, p.cy, o)
     })
-    add(c, 'pointercancel', () => {
-      this.down = null
-      this.dragO = null
-    })
+    const drop = (e: PointerEvent) => {
+      this.presses.delete(e.pointerId)
+    }
+    add(c, 'pointercancel', drop)
+    add(c, 'lostpointercapture', drop)
     add(c, 'pointerleave', (e) => {
-      if (e.pointerType === 'mouse' && !this.down) this.cursor = null
+      if (e.pointerType === 'mouse' && this.presses.size === 0) this.cursor = null
     })
     add(c, 'contextmenu', (e) => {
       e.preventDefault()
-      if (this.inputOn) this.toggleOrientation()
+      if (this.inputOn && this.lastPointer !== 'touch') this.toggleOrientation()
     })
     add(window, 'keydown', (e) => {
-      if (this.mode !== 'play') return
+      if (this.mode !== 'play' || e.ctrlKey || e.metaKey || e.altKey) return
       const target = e.target as HTMLElement | null
       if (target && target.closest('[role="dialog"], input, textarea, select')) return
       if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {

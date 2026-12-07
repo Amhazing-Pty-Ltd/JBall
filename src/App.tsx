@@ -17,6 +17,8 @@ import { Hud } from './ui/Hud'
 type Screen = 'menu' | 'play' | 'paused' | 'cleared' | 'over'
 
 const EMPTY_HUD: HudState = { level: 1, lives: 0, claimed: 0, time: 0, score: 0, orientation: 'v' }
+/** How long the cleared and game-over buttons ignore a press after the dialog opens. */
+const DIALOG_SETTLE_MS = 600
 
 const ordinal = (n: number): string => {
   const s = ['th', 'st', 'nd', 'rd']
@@ -37,7 +39,19 @@ export default function App(): ReactElement {
   const [screen, setScreen] = useState<Screen>('menu')
   const [hud, setHud] = useState<HudState>(EMPTY_HUD)
   const [howTo, setHowTo] = useState<'closed' | 'open' | 'first'>('closed')
-  const [result, setResult] = useState<{ bonus: number; claimed: number; place: number | null }>({ bonus: 0, claimed: 0, place: null })
+  // What the cleared and game-over dialogs show, copied when the event lands so
+  // a dialog fading out never shows the next game's numbers.
+  const [result, setResult] = useState<{ level: number; score: number; bonus: number; claimed: number; place: number | null }>({
+    level: 1,
+    score: 0,
+    bonus: 0,
+    claimed: 0,
+    place: null,
+  })
+  // A Space or Enter still in flight from play must not skip the result: the
+  // dialogs' buttons wait a moment after they open.
+  const shownAt = useRef(0)
+  const settled = () => performance.now() - shownAt.current > DIALOG_SETTLE_MS
   const scores = useTable(SCORES_TABLE, store)
   const seenHowTo = useValue('seenHowTo', store) === true
   const screenRef = useRef(screen)
@@ -52,7 +66,8 @@ export default function App(): ReactElement {
     const g = ctl.current?.state
     if (!g) return
     if (e.type === 'cleared') {
-      setResult({ bonus: e.bonus, claimed: Math.floor((g.claimed / g.interior) * 100), place: null })
+      shownAt.current = performance.now()
+      setResult({ level: g.level, score: g.score, bonus: e.bonus, claimed: Math.floor((g.claimed / g.interior) * 100), place: null })
       setScreen('cleared')
     } else if (e.type === 'over') {
       const rows = store.getTable(SCORES_TABLE)
@@ -61,7 +76,8 @@ export default function App(): ReactElement {
         store.addRow(SCORES_TABLE, { score: g.score, level: g.level, at: new Date().toISOString() })
         for (const id of overflow(store.getTable(SCORES_TABLE))) store.delRow(SCORES_TABLE, id)
       }
-      setResult({ bonus: 0, claimed: Math.floor((g.claimed / g.interior) * 100), place })
+      shownAt.current = performance.now()
+      setResult({ level: g.level, score: g.score, bonus: 0, claimed: Math.floor((g.claimed / g.interior) * 100), place })
       setScreen('over')
     }
   }, [])
@@ -132,7 +148,7 @@ export default function App(): ReactElement {
                 </Title>
                 <Text className="menu-tagline">{GAME_TAGLINE}</Text>
               </div>
-              <Button size="lg" leftSection={<IconPlayerPlayFilled size={20} />} onClick={play} data-autofocus>
+              <Button size="lg" leftSection={<IconPlayerPlayFilled size={20} />} onClick={play} autoFocus>
                 Play
               </Button>
               <Button variant="subtle" color="gray" onClick={() => setHowTo('open')}>
@@ -199,7 +215,7 @@ export default function App(): ReactElement {
         withCloseButton={false}
         closeOnClickOutside={false}
         closeOnEscape={false}
-        title={`Level ${hud.level} cleared`}
+        title={`Level ${result.level} cleared`}
         centered
         size="sm"
       >
@@ -211,15 +227,16 @@ export default function App(): ReactElement {
             Bonus <strong>{result.bonus.toLocaleString('en-AU')}</strong> for lives and time left.
           </Text>
           <Text>
-            Score <strong data-testid="cleared-score">{hud.score.toLocaleString('en-AU')}</strong>
+            Score <strong data-testid="cleared-score">{result.score.toLocaleString('en-AU')}</strong>
           </Text>
           <Text size="sm" c="dimmed">
-            Next up: level {hud.level + 1}, with {ballCount(hud.level + 1)} jumbucks.
+            Next up: level {result.level + 1}, with {ballCount(result.level + 1)} jumbucks.
           </Text>
           <Button
             mt="sm"
             data-autofocus
             onClick={() => {
+              if (!settled()) return
               ctl.current?.nextLevel()
               setScreen('play')
             }}
@@ -231,7 +248,7 @@ export default function App(): ReactElement {
 
       <Modal
         opened={screen === 'over'}
-        onClose={toMenu}
+        onClose={() => settled() && toMenu()}
         withCloseButton={false}
         closeOnClickOutside={false}
         title="Game over"
@@ -240,17 +257,18 @@ export default function App(): ReactElement {
       >
         <Stack gap="xs">
           <Text>
-            You reached level {hud.level} with <strong data-testid="over-score">{hud.score.toLocaleString('en-AU')}</strong> points.
+            You reached level {result.level} with <strong data-testid="over-score">{result.score.toLocaleString('en-AU')}</strong> points.
           </Text>
           {result.place === 1 && <Text fw={700}>That’s your best score on this device.</Text>}
           {result.place !== null && result.place > 1 && <Text>That’s your {ordinal(result.place)} best on this device (it keeps {KEEP}).</Text>}
           <Group grow mt="sm">
-            <Button variant="default" onClick={toMenu}>
+            <Button variant="default" onClick={() => settled() && toMenu()}>
               Menu
             </Button>
             <Button
               data-autofocus
               onClick={() => {
+                if (!settled()) return
                 ctl.current?.newGame()
                 setScreen('play')
               }}
