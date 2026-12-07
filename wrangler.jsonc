@@ -1,4 +1,4 @@
-// Jumbuck (repo jball): one Cloudflare Worker per environment, serving the
+// Jumbuck (Workers and hosts jball): one Cloudflare Worker per environment, serving the
 // built PWA from static assets plus a tiny API under /api/*.
 //
 // TWO environments (games and apps get a hosted dev site: ruling Harry 20260820):

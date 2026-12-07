@@ -1,4 +1,4 @@
-# CLAUDE.md: working notes for JBall (Jumbuck)
+# CLAUDE.md: working notes for Jumbuck
 
 Jumbuck is a fence-building arcade game: jumbucks bounce around a paddock and
 the player builds fences to pen them into less and less of it. Claim 75% to

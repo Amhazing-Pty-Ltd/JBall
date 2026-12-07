@@ -1,6 +1,7 @@
 # Changelog
 
-All notable changes to Jumbuck (repo `jball`). Format:
+All notable changes to Jumbuck (repo `Amhazing-Pty-Ltd/Jumbuck`; hosts and
+Workers `jball`). Format:
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), newest first.
 
 ## [Unreleased]
