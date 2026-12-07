@@ -125,3 +125,15 @@ and name the guide ids in the devlog fragment. Never run the upstream
   `aria-label` (the direction button's label names the current direction).
 - Mantine modals fade in: wait ~350 ms before a screenshot.
 - The Worker entry exports only its default (`worker/entry.test.ts`).
+- **The `amhazinggames.com` zone has Web Analytics automatic setup on**, and
+  Cloudflare injects its beacon into our HTML at the edge (it does reach this
+  Worker). The CSP allows `static.cloudflareinsights.com` (script) and
+  `cloudflareinsights.com` (connect); take those out and every page logs a
+  CSP refusal, which fails the drive. Only a first load counts: after that
+  the service worker serves its own `index.html`, which has no beacon. Only
+  the live site shows this; `wrangler dev` injects nothing, so run
+  `BASE=https://jball-dev.amhazinggames.com OUT=shots/live npm run shots`
+  after a deploy.
+- The zone's managed robots.txt puts a `User-agent: * / Allow: /` group above
+  ours, so robots.txt alone does not keep dev out of search: the dev Worker's
+  `X-Robots-Tag: noindex` on every response does.
