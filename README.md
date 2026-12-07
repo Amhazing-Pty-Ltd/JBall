@@ -8,8 +8,7 @@ is finished knocks it down and costs you a life.
 An Amhazing game: an installable, offline-first web app (PWA) served by a
 Cloudflare Worker.
 
-- Dev (review): `jball-dev.amhazinggames.com` (not for sharing)
-- Production: `jball.amhazinggames.com` (after the first ff)
+Play it at `jball.amhazinggames.com` (once production is live).
 
 ## Playing
 
