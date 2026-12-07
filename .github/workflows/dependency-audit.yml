@@ -1,0 +1,26 @@
+# Weekly production-dependency audit (md-claude maintenance convention).
+# A failed run emails the repo owner. No Dependabot PRs: bumps stay inside a
+# major, go through the full gate and land on dev like anything else.
+name: Dependency audit
+
+on:
+  schedule:
+    # Monday 07:17 Sydney standard time (08:17 in daylight saving).
+    - cron: '17 21 * * 0'
+  workflow_dispatch:
+  push:
+    branches: [dev]
+    paths: [package-lock.json]
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - run: npm audit --omit=dev --audit-level=high

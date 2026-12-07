@@ -1,0 +1,127 @@
+# CLAUDE.md: working notes for JBall (Jumbuck)
+
+Jumbuck is a fence-building arcade game: jumbucks bounce around a paddock and
+the player builds fences to pen them into less and less of it. Claim 75% to
+clear a level. It is our own game in the wall-building genre, with its own
+name, art and rules tuning: never copy another game's name, art, levels or
+look into it. It is an installable, offline-first PWA. House conventions live
+in [md-claude](https://github.com/Amhazing-Pty-Ltd/md-claude) `CLAUDE.md`; this
+file holds only what is specific to this repo.
+
+Address the user as "mate" at least once in every reply (the context canary).
+
+## Repo class and workflow
+
+- **App class: `dev` → `main`, two hosted environments** (md-claude "Games &
+  apps"). `dev` deploys to the review site, `main` to production. Harry
+  reviews the dev site, then says **"ff"**; **"cut"** releases. Never ff, cut
+  or bump the version yourself.
+- Shared zone, so the hosts are `jball-dev.amhazinggames.com` (dev) and
+  `jball.amhazinggames.com` (production). Never link the dev site publicly.
+- Worker names: `jball` (production), `jball-dev` (dev). Bare
+  `wrangler deploy` is dev; `--env production` is production.
+- **No pull requests, ever.** Integrate by merge or fast-forward on the
+  command line. Big features go on `feature/<name>` off `dev`.
+- **Versions** start at v0.1.0. The number lives in `package.json` and
+  `shared/version.ts` (a test keeps them equal) and moves only on a cut.
+- **Deploys are by hand**: Workers Builds is not connected, so a push deploys
+  nothing. Redeploy dev with `npm run deploy:dev` after landing, behind the
+  ancestry gate (`git fetch origin dev && git merge-base --is-ancestor
+  origin/dev HEAD`), as a bare command. Production after each ff:
+  `npm run deploy:production`. Steps in `docs/changelog.md` → Deploy steps.
+
+## Current state (20261207)
+
+- Repo created 20261207. `dev` holds v0.1.0 (unreleased); `main` does not
+  exist yet: the first ff creates it (`git push origin origin/dev:main`).
+- Dev is live at `jball-dev.amhazinggames.com`. Production has never been
+  deployed.
+- No accounts, no D1, no leaderboard yet: the Worker serves the PWA, answers
+  `/api/health` and keeps dev out of search.
+- When production launches, add it to dash's `shared/monitors.ts`
+  (dash.amhazing.com uptime) with an `expect` string only a rendered page has.
+
+## Stack (Insignia/SpellRR pattern, minus accounts)
+
+Vite + React 19 + TypeScript, Mantine 9 (brand yellow `#FFE800` as the
+primary colour), Tabler icons, TinyBase MergeableStore persisted to IndexedDB
+(best scores, the how-to-play flag), vite-plugin-pwa (autoUpdate, registered
+from `main.tsx` so the CSP keeps `script-src 'self'`), and a plain Worker
+(no Hono yet) with static assets.
+
+**The game is not React.** The engine is pure TypeScript and draws on a
+`<canvas>`; React only renders the HUD, menu and dialogs, and hears from the
+game through callbacks when a HUD number changes. Never re-render React per
+frame.
+
+| Path | What |
+|---|---|
+| `engine/engine.ts` | the rules: paddock grid, jumbucks, fences, claiming, lives, clock, score; fixed 240 Hz step, seeded, no DOM |
+| `engine/rules.ts` | every tuning number, and the paddock shapes (`FIELDS`, `fieldFor`) |
+| `engine/bot.ts` | a simple player: the menu's attract mode, and the win-rate test |
+| `engine/*.test.ts` | rules, determinism, and bot clear rate per level |
+| `src/game/controller.ts` | frame loop, canvas sizing, pointer/touch/keyboard input, HUD and event callbacks |
+| `src/game/render.ts`, `sprites.ts` | the canvas drawing: cached paddock layer, fences, claim fade, splinters, the mob |
+| `src/App.tsx` | screens: menu, play, paused, cleared, game over; best scores |
+| `src/ui/` | HUD, how to play, dev ribbon |
+| `src/lib/scores.ts` | best-score helpers (pure, tested) |
+| `worker/` | `/api/health`, robots.txt, `X-Robots-Tag: noindex` on dev |
+| `public/_headers` | CSP and security headers (served only through the Worker) |
+| `tools/icons/` | the icon master (`art.svg.mjs`) and `npm run icons` |
+| `tools/test/shots.mjs` | the browser drive and screenshots |
+
+## Build, test, verify
+
+```
+npm run lint      # tsc -b --noEmit
+npm test          # vitest: engine rules, determinism, bot clear rate, scores, worker
+npm run build     # tsc -b && vite build
+npx wrangler dev --port <fresh port> &               # builds first; read its "Ready on" line
+BASE=http://localhost:<port> npm run shots           # browser checks + shots/*.png
+```
+
+Run the drive against `wrangler dev`, not `vite preview`: only the Worker
+serves `public/_headers`, so only then is the CSP check real. It plays the
+built game at desktop, iPhone portrait and landscape, and a dark-mode Pixel:
+fences, swipes, right-click, Space, a fence knocked down, pause, a level
+cleared, game over, scores kept over a reload, and offline play through the
+service worker. **Look at the pictures** before landing anything visual.
+
+Stop servers with `fuser -k <port>/tcp`, never `pkill -f`.
+
+## Rules and tuning
+
+- Change difficulty only in `engine/rules.ts`, then read the bot clear rates
+  `npm test` prints (`engine/bot.test.ts`). First measurement (20261207, 12
+  seeds, 30×20): level 1 100%, level 2 92%, level 3 75%.
+- Paddock shapes are dealt to fit the screen (`fieldFor`), and each holds 500
+  to 550 open cells so the shape barely changes difficulty. Keep it so.
+- Collision is box against box everywhere (jumbucks against solid cells and
+  against fences). Mixing a circle test with a box test once let a fence
+  finish over a jumbuck's corner and trap it.
+- The sprite is drawn at 1.25 cells so the wool matches the collision box;
+  smaller, and fences fall before the sheep visibly touches them.
+
+## Hot shared files
+
+`engine/rules.ts`, `engine/engine.ts`, `src/index.css`, `package.json`,
+`docs/changelog.md`. Devlog entries are fragments in `docs/devlog/` (see its
+README), never direct edits to `docs/devlog.md`'s Done section.
+
+## Front-end guidance
+
+Before writing HTML, CSS or client JS, grep
+`.claude/skills/modern-web-guidance/guides/INDEX.md`, read the matching guide,
+and name the guide ids in the devlog fragment. Never run the upstream
+`npx modern-web-guidance@latest` CLI.
+
+## Gotchas
+
+- The canvas has `touch-action: none`, or a swipe scrolls the page instead
+  of setting the fence's direction.
+- A new game picks its paddock shape on the next frame, after the HUD has
+  mounted, so the shape fits the space that is really left.
+- Mantine `Tooltip` gives no accessible name: icon-only buttons carry
+  `aria-label` (the direction button's label names the current direction).
+- Mantine modals fade in: wait ~350 ms before a screenshot.
+- The Worker entry exports only its default (`worker/entry.test.ts`).

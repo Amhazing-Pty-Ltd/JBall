@@ -1,0 +1,48 @@
+// Jumbuck (repo jball): one Cloudflare Worker per environment, serving the
+// built PWA from static assets plus a tiny API under /api/*.
+//
+// TWO environments (games and apps get a hosted dev site: ruling Harry 20260820):
+//   DEV  → top-level config. Worker "jball-dev" → jball-dev.amhazinggames.com.
+//          A bare `wrangler deploy` can only ever reach dev.
+//   PROD → [env.production]. Worker "jball" → jball.amhazinggames.com.
+//          `wrangler deploy --env production`.
+// amhazinggames.com is a shared zone, so dev is `<game>-dev.<zone>`, not
+// `dev.<game>.<zone>`: Universal SSL covers one subdomain level only.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "jball-dev",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  // Build the SPA before every deploy: dist/ is gitignored.
+  "build": { "command": "npm run build" },
+  // Dev runs every request through the Worker, so pages carry
+  // X-Robots-Tag: noindex (a robots.txt alone loses to the zone's managed one).
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": true
+  },
+  "vars": {
+    "APP_ENV": "dev",
+    "APP_URL": "https://jball-dev.amhazinggames.com"
+  },
+  "routes": [{ "pattern": "jball-dev.amhazinggames.com", "custom_domain": true }],
+  "env": {
+    "production": {
+      "name": "jball",
+      // Production keeps static assets Worker-free: only the API and robots.txt run it.
+      "assets": {
+        "directory": "./dist",
+        "binding": "ASSETS",
+        "not_found_handling": "single-page-application",
+        "run_worker_first": ["/api/*", "/robots.txt"]
+      },
+      "vars": {
+        "APP_ENV": "production",
+        "APP_URL": "https://jball.amhazinggames.com"
+      },
+      "routes": [{ "pattern": "jball.amhazinggames.com", "custom_domain": true }]
+    }
+  }
+}

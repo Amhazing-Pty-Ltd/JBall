@@ -1,0 +1,18 @@
+# Security block (house standard: never commit credentials)
+client_secret_*.json
+service-account-*.json
+*.pem
+.env
+*.env
+.dev.vars*
+!.dev.vars.example
+
+# Build output and tooling
+node_modules/
+dist/
+dev-dist/
+.wrangler/
+*.tsbuildinfo
+test-results/
+shots/
+.DS_Store

@@ -1,0 +1,259 @@
+import { Button, Group, Modal, Stack, Table, Text, Title } from '@mantine/core'
+import { IconPlayerPlayFilled } from '@tabler/icons-react'
+import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
+import { useTable, useValue } from 'tinybase/ui-react'
+import { CLEAR_FRACTION, ballCount } from '../engine/rules'
+import type { GameEvent } from '../engine/engine'
+import { GAME_NAME, GAME_TAGLINE } from '../shared/game'
+import { APP_VERSION } from '../shared/version'
+import { GameController, type Hud as HudState } from './game/controller'
+import { BUILD_SHORT } from './lib/env'
+import { KEEP, SCORES_TABLE, overflow, placeFor, ranked } from './lib/scores'
+import { store } from './store/store'
+import { HowToPlay } from './ui/HowToPlay'
+import { Hud } from './ui/Hud'
+
+type Screen = 'menu' | 'play' | 'paused' | 'cleared' | 'over'
+
+const EMPTY_HUD: HudState = { level: 1, lives: 0, claimed: 0, time: 0, score: 0, orientation: 'v' }
+
+const ordinal = (n: number): string => {
+  const s = ['th', 'st', 'nd', 'rd']
+  const v = n % 100
+  return `${n}${s[(v - 20) % 10] ?? s[v] ?? s[0]}`
+}
+
+declare global {
+  interface Window {
+    /** The live controller, for the browser drive (tools/test/shots.mjs). */
+    __jball?: GameController
+  }
+}
+
+export default function App(): ReactElement {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const ctl = useRef<GameController | null>(null)
+  const [screen, setScreen] = useState<Screen>('menu')
+  const [hud, setHud] = useState<HudState>(EMPTY_HUD)
+  const [howTo, setHowTo] = useState<'closed' | 'open' | 'first'>('closed')
+  const [result, setResult] = useState<{ bonus: number; claimed: number; place: number | null }>({ bonus: 0, claimed: 0, place: null })
+  const scores = useTable(SCORES_TABLE, store)
+  const seenHowTo = useValue('seenHowTo', store) === true
+  const screenRef = useRef(screen)
+  screenRef.current = screen
+
+  const onEvent = useCallback((e: GameEvent) => {
+    const g = ctl.current?.state
+    if (!g) return
+    if (e.type === 'cleared') {
+      setResult({ bonus: e.bonus, claimed: Math.floor((g.claimed / g.interior) * 100), place: null })
+      setScreen('cleared')
+    } else if (e.type === 'over') {
+      const rows = store.getTable(SCORES_TABLE)
+      const place = placeFor(rows, g.score)
+      if (place !== null) {
+        store.addRow(SCORES_TABLE, { score: g.score, level: g.level, at: new Date().toISOString() })
+        for (const id of overflow(store.getTable(SCORES_TABLE))) store.delRow(SCORES_TABLE, id)
+      }
+      setResult({ bonus: 0, claimed: Math.floor((g.claimed / g.interior) * 100), place })
+      setScreen('over')
+    }
+  }, [])
+
+  useEffect(() => {
+    const c = new GameController(canvasRef.current!, {
+      onHud: setHud,
+      onEvent,
+      onPauseRequest: () => {
+        if (screenRef.current === 'play') {
+          ctl.current?.setPaused(true)
+          setScreen('paused')
+        }
+      },
+    })
+    ctl.current = c
+    window.__jball = c
+    return () => {
+      c.destroy()
+      ctl.current = null
+    }
+  }, [onEvent])
+
+  const play = () => {
+    if (!seenHowTo) {
+      setHowTo('first')
+      return
+    }
+    ctl.current?.newGame()
+    setScreen('play')
+  }
+  const pause = () => {
+    ctl.current?.setPaused(true)
+    setScreen('paused')
+  }
+  const resume = () => {
+    ctl.current?.setPaused(false)
+    setScreen('play')
+  }
+  const toMenu = () => {
+    ctl.current?.toAttract()
+    setScreen('menu')
+  }
+  const closeHowTo = () => {
+    const first = howTo === 'first'
+    setHowTo('closed')
+    if (first) {
+      store.setValue('seenHowTo', true)
+      ctl.current?.newGame()
+      setScreen('play')
+    }
+  }
+
+  const best = ranked(scores).slice(0, 5)
+  const inGame = screen !== 'menu'
+
+  return (
+    <div className={`app ${inGame ? 'in-game' : 'at-menu'}`}>
+      {inGame && <Hud hud={hud} onToggle={() => ctl.current?.toggleOrientation()} onPause={pause} />}
+      <main className="stage">
+        <canvas ref={canvasRef} className="paddock" aria-label={`${GAME_NAME} paddock`} />
+        {screen === 'menu' && (
+          <section className="menu" aria-labelledby="menu-title">
+            <Stack gap="md" align="center">
+              <div className="menu-head">
+                <Title id="menu-title" order={1} className="menu-title">
+                  {GAME_NAME}
+                </Title>
+                <Text className="menu-tagline">{GAME_TAGLINE}</Text>
+              </div>
+              <Button size="lg" leftSection={<IconPlayerPlayFilled size={20} />} onClick={play} data-autofocus>
+                Play
+              </Button>
+              <Button variant="subtle" color="gray" onClick={() => setHowTo('open')}>
+                How to play
+              </Button>
+              {best.length > 0 && (
+                <div className="menu-scores">
+                  <Text size="sm" fw={700} ta="center" mb={4}>
+                    Best on this device
+                  </Text>
+                  <Table withRowBorders={false} verticalSpacing={2} fz="sm">
+                    <Table.Tbody>
+                      {best.map((r, i) => (
+                        <Table.Tr key={r.id}>
+                          <Table.Td>{i + 1}.</Table.Td>
+                          <Table.Td ta="right">{r.score.toLocaleString('en-AU')}</Table.Td>
+                          <Table.Td c="dimmed">level {r.level}</Table.Td>
+                        </Table.Tr>
+                      ))}
+                    </Table.Tbody>
+                  </Table>
+                </div>
+              )}
+              <footer className="menu-foot">
+                <picture>
+                  <source srcSet="/amhazing-bulb-dark.svg" media="(prefers-color-scheme: dark)" />
+                  <img src="/amhazing-bulb-light.svg" alt="" width={28} height={28} />
+                </picture>
+                <span>
+                  An Amhazing game · v{APP_VERSION} · build {BUILD_SHORT}
+                </span>
+              </footer>
+            </Stack>
+          </section>
+        )}
+      </main>
+
+      <Modal opened={howTo !== 'closed'} onClose={closeHowTo} title="How to play" centered size="md">
+        <HowToPlay />
+        <Group justify="flex-end" mt="md">
+          <Button onClick={closeHowTo} data-autofocus>
+            {howTo === 'first' ? 'Let’s go' : 'Got it'}
+          </Button>
+        </Group>
+      </Modal>
+
+      <Modal opened={screen === 'paused' && howTo === 'closed'} onClose={resume} title="Paused" centered size="sm">
+        <Stack gap="sm">
+          <Button onClick={resume} data-autofocus>
+            Resume
+          </Button>
+          <Button variant="default" onClick={() => setHowTo('open')}>
+            How to play
+          </Button>
+          <Button variant="default" onClick={toMenu}>
+            Quit to menu
+          </Button>
+        </Stack>
+      </Modal>
+
+      <Modal
+        opened={screen === 'cleared'}
+        onClose={() => undefined}
+        withCloseButton={false}
+        closeOnClickOutside={false}
+        closeOnEscape={false}
+        title={`Level ${hud.level} cleared`}
+        centered
+        size="sm"
+      >
+        <Stack gap="xs">
+          <Text>
+            You claimed {result.claimed}% of the paddock (you needed {Math.round(CLEAR_FRACTION * 100)}%).
+          </Text>
+          <Text>
+            Bonus <strong>{result.bonus.toLocaleString('en-AU')}</strong> for lives and time left.
+          </Text>
+          <Text>
+            Score <strong data-testid="cleared-score">{hud.score.toLocaleString('en-AU')}</strong>
+          </Text>
+          <Text size="sm" c="dimmed">
+            Next up: level {hud.level + 1}, with {ballCount(hud.level + 1)} jumbucks.
+          </Text>
+          <Button
+            mt="sm"
+            data-autofocus
+            onClick={() => {
+              ctl.current?.nextLevel()
+              setScreen('play')
+            }}
+          >
+            Next level
+          </Button>
+        </Stack>
+      </Modal>
+
+      <Modal
+        opened={screen === 'over'}
+        onClose={toMenu}
+        withCloseButton={false}
+        closeOnClickOutside={false}
+        title="Game over"
+        centered
+        size="sm"
+      >
+        <Stack gap="xs">
+          <Text>
+            You reached level {hud.level} with <strong data-testid="over-score">{hud.score.toLocaleString('en-AU')}</strong> points.
+          </Text>
+          {result.place === 1 && <Text fw={700}>That’s your best score on this device.</Text>}
+          {result.place !== null && result.place > 1 && <Text>That’s your {ordinal(result.place)} best on this device (it keeps {KEEP}).</Text>}
+          <Group grow mt="sm">
+            <Button variant="default" onClick={toMenu}>
+              Menu
+            </Button>
+            <Button
+              data-autofocus
+              onClick={() => {
+                ctl.current?.newGame()
+                setScreen('play')
+              }}
+            >
+              Play again
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
+    </div>
+  )
+}
