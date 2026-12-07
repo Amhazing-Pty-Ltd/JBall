@@ -15,7 +15,9 @@
     "shots": "node tools/test/shots.mjs",
     "update-check": "node tools/test/update.mjs",
     "icons": "node tools/icons/render.mjs",
+    "predeploy:dev": "node tools/deploy-gate.mjs dev",
     "deploy:dev": "wrangler deploy --env=\"\"",
+    "predeploy:production": "node tools/deploy-gate.mjs main",
     "deploy:production": "wrangler deploy --env production"
   },
   "dependencies": {
