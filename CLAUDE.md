@@ -43,18 +43,20 @@ Address the user as "mate" at least once in every reply (the context canary).
   on 20261207; the old name redirects). The hosts moved to `jumbuck` the
   same day; the Worker names and the npm package stay `jball`. Default
   branch `dev`.
-- **Last cut: v0.1.0** (20261207), the first release: `main` and the release
-  branch `v0.1.0` both sit at 800cd6a.
+- **Last cut: v0.1.0** (20261207), the first release: the release branch
+  `v0.1.0` sits at 800cd6a. **Last ff: 4f7ffc5** (20261207), the address
+  move.
 - **Both environments are live**, deployed by hand from the session.
-  Production is still at `jball.amhazinggames.com` (first deploy 20261207,
-  800cd6a, version 58a74c29) and moves to `jumbuck.` on the next ff, with
-  the steps in `docs/changelog.md` → Deploy steps. Dev is at
-  `jumbuck-dev.amhazinggames.com`, and `jball-dev.` redirects there.
+  Production is at `jumbuck.amhazinggames.com` (moved on the ff of
+  20261207, 4f7ffc5, version 907eef11) and dev at
+  `jumbuck-dev.amhazinggames.com`. `jball.` and `jball-dev.` redirect to
+  them, and `tools/test/moved.mjs` proved an installed copy moves itself on
+  both. The drive passed 49/49 against the new production address.
 - No accounts, no D1, no leaderboard yet: the Worker serves the PWA, answers
   `/api/health` and keeps dev out of search.
-- Uptime: production is in dash's `shared/monitors.ts` (on dash `dev`,
-  proved with `checkTarget` against the live site); it starts watching on
-  dash's next ff and hand deploy, which is Harry's call.
+- Uptime: production is in dash's `shared/monitors.ts` at the new address
+  (on dash `dev`, proved with `checkTarget` against the live site); it
+  starts watching on dash's next ff and hand deploy, which is Harry's call.
 
 ## Stack (Insignia/SpellRR pattern, minus accounts)
 

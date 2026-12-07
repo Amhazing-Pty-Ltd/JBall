@@ -8,23 +8,7 @@ All notable changes to Jumbuck (repo `Amhazing-Pty-Ltd/Jumbuck`, hosts
 
 ### Deploy steps
 
-- **The next ff moves production to `jumbuck.amhazinggames.com`.** In order:
-  1. **Before deploying**, install the live build in a kept browser profile:
-     `STAGE=install OLD=https://jball.amhazinggames.com PROFILE=<scratch dir> node tools/test/moved.mjs`.
-  2. Ff and `npm run deploy:production` as usual. The deploy claims the new
-     hostname (Cloudflare adds its DNS record) and keeps `jball.`, which now
-     redirects.
-  3. Check `https://jumbuck.amhazinggames.com/api/health` answers
-     `"env":"production"`, and that `https://jball.amhazinggames.com/` answers
-     a 301 to it.
-  4. Prove an install moves:
-     `STAGE=revisit OLD=https://jball.amhazinggames.com NEW=https://jumbuck.amhazinggames.com PROFILE=<same dir> node tools/test/moved.mjs`.
-  5. Run the live drive against `https://jumbuck.amhazinggames.com`.
-  6. Point dash's monitor at the new address (dash `shared/monitors.ts`, on
-     dash `dev`) and md-claude's portfolio row
-     (`knowledge/projects/active-portfolio.md`). The monitor follows
-     redirects, so until then it still passes through the old address.
-  Then clear this block.
+- Nothing pending.
 
 ### Deploy procedure (standing)
 
