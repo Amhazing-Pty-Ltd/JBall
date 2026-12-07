@@ -25,10 +25,12 @@ Address the user as "mate" at least once in every reply (the context canary).
 - **Versions** start at v0.1.0. The number lives in `package.json` and
   `shared/version.ts` (a test keeps them equal) and moves only on a cut.
 - **Deploys are by hand**: Workers Builds is not connected, so a push deploys
-  nothing. Redeploy dev with `npm run deploy:dev` after landing, behind the
-  ancestry gate (`git fetch origin dev && git merge-base --is-ancestor
-  origin/dev HEAD`), as a bare command. Production after each ff:
-  `npm run deploy:production`. Steps in `docs/changelog.md` → Deploy steps.
+  nothing. Redeploy dev with `npm run deploy:dev` after landing, and
+  production with `npm run deploy:production` after each ff, each as a bare
+  command. npm runs `tools/deploy-gate.mjs` first: HEAD must be exactly
+  `origin/dev` (or `origin/main`) with a clean tree, because the build
+  compiles the working tree as it stands. Steps in `docs/changelog.md` →
+  Deploy procedure.
 
 ## Current state (20261207)
 
@@ -66,7 +68,10 @@ frame.
 | `src/ui/` | HUD, how to play, dev ribbon |
 | `src/lib/scores.ts` | best-score helpers (pure, tested) |
 | `worker/` | `/api/health`, robots.txt, `X-Robots-Tag: noindex` on dev |
-| `public/_headers` | CSP and security headers (served only through the Worker) |
+| `public/_headers` | CSP and security headers (applied by Cloudflare's asset serving, so `wrangler dev` or deployed; never `vite preview`) |
+| `src/lib/update.ts` | a new build's reload, held until the player is on the menu |
+| `tools/test/update.mjs` | the update check: a new build reaches a returning player |
+| `tools/deploy-gate.mjs` | refuses a deploy that isn't exactly the remote branch |
 | `tools/icons/` | the icon master (`art.svg.mjs`) and `npm run icons` |
 | `tools/test/shots.mjs` | the browser drive and screenshots |
 
@@ -78,6 +83,7 @@ npm test          # vitest: engine rules, determinism, bot clear rate, scores, w
 npm run build     # tsc -b && vite build
 npx wrangler dev --port <fresh port> &               # builds first; read its "Ready on" line
 BASE=http://localhost:<port> npm run shots           # browser checks + shots/*.png
+npm run update-check                                 # builds twice; a new build must reach a returning player
 ```
 
 Run the drive against `wrangler dev`, not `vite preview`: only the Worker
@@ -134,6 +140,21 @@ and name the guide ids in the devlog fragment. Never run the upstream
   the live site shows this; `wrangler dev` injects nothing, so run
   `BASE=https://jball-dev.amhazinggames.com OUT=shots/live npm run shots`
   after a deploy.
+- **A new build takes over open tabs** (`skipWaiting` and `clientsClaim`, set
+  by hand in `vite.config.ts`: the plugin only sets them when it injects the
+  registration, and we register from `main.tsx`). The reload that follows
+  waits for the menu (`src/lib/update.ts`), so it never ends a run. Without
+  them a reload kept showing the old build until every tab was closed.
+- **The cleared and game-over buttons ignore presses for 600 ms** after the
+  dialog opens, so a Space or Enter still in flight from play can't skip the
+  result. A test that clicks them must wait.
+- **Touch: when one finger lifts, any other finger still down is resting**
+  (a thumb holding the phone) and its release builds nothing. That lets a
+  tap through whichever lands first.
+- **CDP `Input.dispatchTouchEvent` `touchEnd` lifts the points it lists**,
+  whatever its docs say. A reviewer's repro "lifted the tapping finger" and
+  actually lifted the thumb; log `pointerup` ids before believing a touch
+  test.
 - The zone's managed robots.txt puts a `User-agent: * / Allow: /` group above
   ours, so robots.txt alone does not keep dev out of search: the dev Worker's
   `X-Robots-Tag: noindex` on every response does.

@@ -7,59 +7,88 @@ All notable changes to Jumbuck (repo `jball`). Format:
 
 ### Deploy steps
 
-- **First ff (production has never been deployed):** create `main` at the
-  ff result with `git push origin origin/dev:main`, then
-  `npm run deploy:production` as a bare command (it builds first, and
-  provisions the `jball.amhazinggames.com` custom domain). Check
-  `https://jball.amhazinggames.com/api/health` answers
-  `"env":"production"` with the right `version`, the page footer carries the
-  `main` sha, and `/robots.txt` allows crawling. Then add production to
-  dash's `shared/monitors.ts` with an `expect` string only a rendered page
-  has.
+- Nothing pending.
 
 ### Deploy procedure (standing)
 
 - Both environments are deployed by hand: Workers Builds is not connected,
-  so pushing `dev` or `main` deploys nothing.
-- **After landing on `dev`:** `git fetch origin dev && git merge-base
-  --is-ancestor origin/dev HEAD` (HEAD at `origin/dev`, clean tree), then
-  `npm run deploy:dev` as a bare command. Check
-  `https://jball-dev.amhazinggames.com/api/health` answers `"env":"dev"`.
+  so pushing `dev` or `main` deploys nothing. Each deploy is a bare command,
+  and npm runs `tools/deploy-gate.mjs` first: HEAD must be exactly the
+  remote branch with a clean tree, or it refuses.
+- **After landing on `dev`:** check out `origin/dev`, then
+  `npm run deploy:dev`. Check
+  `https://jball-dev.amhazinggames.com/api/health` answers `"env":"dev"`,
+  then run the drive against the live site
+  (`BASE=https://jball-dev.amhazinggames.com OUT=shots/live npm run shots`):
+  the zone injects an analytics beacon that only the live site shows.
 - **Every ff to `main`:** fast-forward (`git push origin origin/dev:main`),
-  run the same ancestry gate with HEAD at `origin/main`, then
-  `npm run deploy:production`. No D1 yet, so no migrations to check.
+  check out `origin/main`, `npm run deploy:production`. Check
+  `https://jball.amhazinggames.com/api/health` answers `"env":"production"`
+  with the right `version`, the menu footer carries the `main` sha, and
+  `/robots.txt` allows crawling. No D1 yet, so no migrations to check.
+- Uptime: dash watches production (`shared/monitors.ts`) from dash's next
+  deploy after 20261207.
+
+## [0.1.0] — 2026-12-07
+
+The first release: Jumbuck, our own fence-building arcade game, as an
+installable web app at `jball.amhazinggames.com`. A pre-release sweep (engine
+rules, game UI and input, Worker and PWA) found no blockers and nine things
+worth fixing, all fixed before release with a test behind each.
+
+**Highlights**
+
+- Pen the mob: tap to build a fence that grows both ways, swipe or
+  right-click to turn it, and claim 75% of the paddock to clear each level.
+- Plays on a phone held either way and on a desktop: the paddock is dealt a
+  shape that fits the screen, again at each new level.
+- Installs to the home screen and plays offline; a new version reaches
+  players without ending their run.
 
 ### Added
 
-- **Jumbuck v0.1.0**, our own fence-building arcade game (20261207).
-  Jumbucks bounce around a paddock; tap to build a fence that grows both ways
-  from the tap, swipe or right-click to turn it. A finished fence claims
-  every patch of paddock with no jumbuck in it; a jumbuck that hits an
-  unfinished half knocks it down and costs a life. Claim 75% to clear the
-  level. Level n has n + 1 jumbucks, n + 2 lives and 45 + 15n seconds; the
-  clock running out costs a life and refills it. Score: 10 × level per cell
-  claimed, and a clearing bonus for lives, time left and every percent over
-  75.
-- The engine is pure TypeScript (`engine/`): a seeded, fixed-step (240 Hz)
-  simulation with no DOM, tested for its rules, for determinism, and with a
-  bot that measures the clear rate per level (12 seeds: level 1 100%, level 2
-  92%, level 3 75%). The same bot plays the menu's attract mode.
-- Canvas drawing: a cached paddock layer, rails and posts where fence meets
-  paddock, claimed ground fading in, brand-yellow fences going up, splinters
-  when one is knocked down, a red flash when a fence is refused, and a
-  top-down jumbuck sprite. Light and dark follow the system.
-- Paddock shapes fit the screen (36×18, 30×20, 20×30 or 18×34, each 500 to
-  550 open cells), and a phone on its side gets the HUD as a side column.
-- Controls: tap, swipe, right-click, Space or R, the direction button,
-  arrow keys and Enter; Escape or P pauses, and the game pauses itself when
-  the tab is hidden.
-- Menu, How to play (shown once on the first run), pause, level cleared and
-  game over dialogs; the ten best scores kept on the device (TinyBase in
-  IndexedDB).
-- Installable PWA (vite-plugin-pwa, autoUpdate): works offline once loaded,
-  never caches `/api/`. Icons rendered from `tools/icons/art.svg.mjs`.
-- Worker (`jball-dev`, `jball`): serves the app, answers `/api/health`,
-  serves a `Disallow` robots.txt and `X-Robots-Tag: noindex` on dev, and the
-  security headers and CSP from `public/_headers`.
-- Browser drive (`npm run shots`) against `wrangler dev`: desktop, iPhone 13
-  portrait and landscape, and a dark-mode Pixel 7.
+- **The game.** Jumbucks bounce around a paddock. Tap to start a fence that
+  grows both ways from the tap until each end meets a fence; swipe across or
+  up and down, right-click, press Space or R, or use the arrows button to
+  turn it. A finished fence claims every patch of paddock with no jumbuck in
+  it. A jumbuck that bumps a half still going up knocks that half down and
+  costs a life, and one touch where the two halves start costs one life, not
+  two. Claim 75% to clear the level. Level n has n + 1 jumbucks, n + 2 lives
+  and 45 + 15n seconds; the clock running out costs a life and refills it.
+  When a level clears on the same tick a fence is knocked down, the clear
+  wins, as it does over the clock.
+- **Scoring.** 10 × level for each cell claimed, and a clearing bonus for
+  lives, seconds left and every percent over 75. The ten best scores are
+  kept on the device (TinyBase in IndexedDB).
+- **The engine** is pure TypeScript (`engine/`): seeded, a fixed 240 Hz
+  step, no DOM. Tested for its rules, for determinism, and with a bot that
+  measures the clear rate per level (12 seeds: level 1 100%, level 2 92%,
+  level 3 75%). The same bot plays the menu's attract game.
+- **Drawing** on a canvas: a cached paddock layer, rails and posts where
+  fence meets paddock, claimed ground fading in, brand-yellow fences going
+  up, splinters when one comes down, a red flash when a fence is refused,
+  and a top-down jumbuck. Light and dark follow the system.
+- **Phones.** Paddock shapes 36×18, 30×20, 20×30 or 18×34 (each 500 to 550
+  open cells) dealt to fit the screen, at each new game and each new level;
+  a phone on its side gets the HUD as a side column; 44 px controls. A thumb
+  resting on the screen doesn't steal a tap, and a long-press doesn't turn
+  the fence.
+- **Keyboard.** Arrow keys aim, Enter builds, Space or R turns, Escape or P
+  pauses; the game pauses itself when the tab is hidden. Browser shortcuts
+  (Ctrl, Cmd, Alt) are left to the browser. A key still in flight as a run
+  ends can't skip the result: the cleared and game-over buttons wait 600 ms.
+- **Screens.** Menu with the best scores, How to play (shown once on the
+  first run), pause, level cleared and game over. Reduced motion stills the
+  attract game, the progress bar and the dialogs.
+- **Installable PWA** (vite-plugin-pwa): plays offline once loaded, never
+  caches `/api/`. A new build takes over open tabs and the page reloads into
+  it once the player is back on the menu. Icons rendered from
+  `tools/icons/art.svg.mjs`.
+- **Worker** (`jball-dev`, `jball`): serves the app, answers `/api/health`,
+  keeps dev out of search (`X-Robots-Tag: noindex`, `Disallow`), and sends
+  the CSP and security headers from `public/_headers`, allowing the
+  Cloudflare Web Analytics beacon the zone injects.
+- **Checks.** The browser drive (`npm run shots`) at desktop, iPhone 13
+  portrait and landscape and a dark-mode Pixel 7 (49 checks); the update
+  check (`npm run update-check`); and a deploy gate that refuses anything
+  but the exact remote branch on a clean tree.
