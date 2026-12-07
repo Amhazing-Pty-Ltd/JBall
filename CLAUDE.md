@@ -16,10 +16,13 @@ Address the user as "mate" at least once in every reply (the context canary).
   apps"). `dev` deploys to the review site, `main` to production. Harry
   reviews the dev site, then says **"ff"**; **"cut"** releases. Never ff, cut
   or bump the version yourself.
-- Shared zone, so the hosts are `jball-dev.amhazinggames.com` (dev) and
-  `jball.amhazinggames.com` (production). Never link the dev site publicly.
-- Worker names: `jball` (production), `jball-dev` (dev). Bare
-  `wrangler deploy` is dev; `--env production` is production.
+- Shared zone, so the hosts are `jumbuck-dev.amhazinggames.com` (dev) and
+  `jumbuck.amhazinggames.com` (production). Never link the dev site publicly.
+  The first addresses, `jball-dev.` and `jball.`, stay on the same Workers
+  and redirect (see Gotchas).
+- Worker names: `jball` (production), `jball-dev` (dev); they kept their
+  first names. Bare `wrangler deploy` is dev; `--env production` is
+  production.
 - **No pull requests, ever.** Integrate by merge or fast-forward on the
   command line. Big features go on `feature/<name>` off `dev`.
 - **Versions** start at v0.1.0. The number lives in `package.json` and
@@ -37,14 +40,16 @@ Address the user as "mate" at least once in every reply (the context canary).
 ## Current state (20261207)
 
 - The GitHub repo is **`Amhazing-Pty-Ltd/Jumbuck`** (renamed from `JBall`
-  on 20261207; the old name redirects). Code, hosts and Worker names stay
-  `jball`. Default branch `dev`.
+  on 20261207; the old name redirects). The hosts moved to `jumbuck` the
+  same day; the Worker names and the npm package stay `jball`. Default
+  branch `dev`.
 - **Last cut: v0.1.0** (20261207), the first release: `main` and the release
   branch `v0.1.0` both sit at 800cd6a.
-- **Both environments are live**, deployed by hand from the session:
-  production at `jball.amhazinggames.com` (first deploy 20261207, 800cd6a,
-  version 58a74c29) and dev at `jball-dev.amhazinggames.com` (same commit).
-  The browser drive passed 49/49 against production.
+- **Both environments are live**, deployed by hand from the session.
+  Production is still at `jball.amhazinggames.com` (first deploy 20261207,
+  800cd6a, version 58a74c29) and moves to `jumbuck.` on the next ff, with
+  the steps in `docs/changelog.md` → Deploy steps. Dev is at
+  `jumbuck-dev.amhazinggames.com`, and `jball-dev.` redirects there.
 - No accounts, no D1, no leaderboard yet: the Worker serves the PWA, answers
   `/api/health` and keeps dev out of search.
 - Uptime: production is in dash's `shared/monitors.ts` (on dash `dev`,
@@ -75,13 +80,14 @@ frame.
 | `src/App.tsx` | screens: menu, play, paused, cleared, game over; best scores |
 | `src/ui/` | HUD, how to play, dev ribbon |
 | `src/lib/scores.ts` | best-score helpers (pure, tested) |
-| `worker/` | `/api/health`, robots.txt, `X-Robots-Tag: noindex` on dev |
+| `worker/` | `/api/health`, robots.txt, `X-Robots-Tag: noindex` on dev, the first addresses' redirects |
 | `public/_headers` | CSP and security headers (applied by Cloudflare's asset serving, so `wrangler dev` or deployed; never `vite preview`) |
 | `src/lib/update.ts` | a new build's reload, held until the player is on the menu |
 | `tools/test/update.mjs` | the update check: a new build reaches a returning player |
 | `tools/deploy-gate.mjs` | refuses a deploy that isn't exactly the remote branch |
 | `tools/icons/` | the icon master (`art.svg.mjs`) and `npm run icons` |
 | `tools/test/shots.mjs` | the browser drive and screenshots |
+| `tools/test/moved.mjs` | the address move in a real browser: an install at the old address ends up at the new one |
 
 ## Build, test, verify
 
@@ -140,15 +146,29 @@ and name the guide ids in the devlog fragment. Never run the upstream
 - Mantine modals fade in: wait ~350 ms before a screenshot.
 - The Worker entry exports only its default (`worker/entry.test.ts`).
 - **The `amhazinggames.com` zone has Web Analytics automatic setup on**, and
-  Cloudflare injects its beacon into our HTML at the edge: on dev, where
-  every request runs through the Worker, and on production, where pages are
-  plain static assets. The CSP allows `static.cloudflareinsights.com` (script) and
+  Cloudflare injects its beacon into our HTML at the edge, in both
+  environments. The CSP allows `static.cloudflareinsights.com` (script) and
   `cloudflareinsights.com` (connect); take those out and every page logs a
   CSP refusal, which fails the drive. Only a first load counts: after that
   the service worker serves its own `index.html`, which has no beacon. Only
   the live site shows this; `wrangler dev` injects nothing, so run
-  `BASE=https://jball-dev.amhazinggames.com OUT=shots/live npm run shots`
+  `BASE=https://jumbuck-dev.amhazinggames.com OUT=shots/live npm run shots`
   after a deploy.
+- **The first addresses redirect, so every request runs the Worker** (both
+  environments: `run_worker_first: true`, because it matches paths, not
+  hosts). On `jball.` and `jball-dev.` the Worker (`worker/routes.ts`,
+  `MOVED_HOSTS`) answers a 301 to the same path on `APP_URL`, except two
+  paths. `/sw.js` gets a service worker that empties the caches and
+  unregisters, because an installed copy runs from its cache and never sees
+  a redirect; the page's update hook then reloads it on the menu, onto the
+  network and the 301. `/.well-known/web-app-origin-association` allows
+  Chrome and Edge 149+ to move the install itself (the manifest's
+  `migrate_from`). Best scores stay at the old address: IndexedDB is per
+  origin.
+- **List each environment's own address first in `routes`.** `wrangler dev`
+  presents every request as the first route, so an old address first sends
+  the local app to the live site with a 301. `worker/config.test.ts` pins
+  the order.
 - **A new build takes over open tabs** (`skipWaiting` and `clientsClaim`, set
   by hand in `vite.config.ts`: the plugin only sets them when it injects the
   registration, and we register from `main.tsx`). The reload that follows

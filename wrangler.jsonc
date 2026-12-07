@@ -1,11 +1,14 @@
-// Jumbuck (Workers and hosts jball): one Cloudflare Worker per environment, serving the
-// built PWA from static assets plus a tiny API under /api/*.
+// Jumbuck: one Cloudflare Worker per environment, serving the built PWA from
+// static assets plus a tiny API under /api/*.
 //
 // TWO environments (games and apps get a hosted dev site: ruling Harry 20260820):
-//   DEV  → top-level config. Worker "jball-dev" → jball-dev.amhazinggames.com.
+//   DEV  → top-level config. Worker "jball-dev" → jumbuck-dev.amhazinggames.com.
 //          A bare `wrangler deploy` can only ever reach dev.
-//   PROD → [env.production]. Worker "jball" → jball.amhazinggames.com.
+//   PROD → [env.production]. Worker "jball" → jumbuck.amhazinggames.com.
 //          `wrangler deploy --env production`.
+// The Workers kept their first names. Each still holds its first address
+// (jball-dev., jball.), which redirects to the new one (worker/routes.ts).
+// List the new address first: `wrangler dev` presents requests as the first route.
 // amhazinggames.com is a shared zone, so dev is `<game>-dev.<zone>`, not
 // `dev.<game>.<zone>`: Universal SSL covers one subdomain level only.
 {
@@ -16,7 +19,8 @@
   // Build the SPA before every deploy: dist/ is gitignored.
   "build": { "command": "npm run build" },
   // Dev runs every request through the Worker, so pages carry
-  // X-Robots-Tag: noindex (a robots.txt alone loses to the zone's managed one).
+  // X-Robots-Tag: noindex (a robots.txt alone loses to the zone's managed one),
+  // and the old address can redirect.
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
@@ -25,24 +29,33 @@
   },
   "vars": {
     "APP_ENV": "dev",
-    "APP_URL": "https://jball-dev.amhazinggames.com"
+    "APP_URL": "https://jumbuck-dev.amhazinggames.com"
   },
-  "routes": [{ "pattern": "jball-dev.amhazinggames.com", "custom_domain": true }],
+  "routes": [
+    { "pattern": "jumbuck-dev.amhazinggames.com", "custom_domain": true },
+    { "pattern": "jball-dev.amhazinggames.com", "custom_domain": true }
+  ],
   "env": {
     "production": {
       "name": "jball",
-      // Production keeps static assets Worker-free: only the API and robots.txt run it.
+      // Every request runs the Worker, so the old address can redirect: the
+      // Worker cannot tell hosts apart unless it runs, and run_worker_first
+      // matches paths only. Could go back to ["/api/*", "/robots.txt"] if the
+      // old address is ever retired.
       "assets": {
         "directory": "./dist",
         "binding": "ASSETS",
         "not_found_handling": "single-page-application",
-        "run_worker_first": ["/api/*", "/robots.txt"]
+        "run_worker_first": true
       },
       "vars": {
         "APP_ENV": "production",
-        "APP_URL": "https://jball.amhazinggames.com"
+        "APP_URL": "https://jumbuck.amhazinggames.com"
       },
-      "routes": [{ "pattern": "jball.amhazinggames.com", "custom_domain": true }]
+      "routes": [
+        { "pattern": "jumbuck.amhazinggames.com", "custom_domain": true },
+        { "pattern": "jball.amhazinggames.com", "custom_domain": true }
+      ]
     }
   }
 }

@@ -1,14 +1,30 @@
 # Changelog
 
-All notable changes to Jumbuck (repo `Amhazing-Pty-Ltd/Jumbuck`; hosts and
-Workers `jball`). Format:
+All notable changes to Jumbuck (repo `Amhazing-Pty-Ltd/Jumbuck`, hosts
+`jumbuck`, Workers `jball`). Format:
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), newest first.
 
 ## [Unreleased]
 
 ### Deploy steps
 
-- Nothing pending.
+- **The next ff moves production to `jumbuck.amhazinggames.com`.** In order:
+  1. **Before deploying**, install the live build in a kept browser profile:
+     `STAGE=install OLD=https://jball.amhazinggames.com PROFILE=<scratch dir> node tools/test/moved.mjs`.
+  2. Ff and `npm run deploy:production` as usual. The deploy claims the new
+     hostname (Cloudflare adds its DNS record) and keeps `jball.`, which now
+     redirects.
+  3. Check `https://jumbuck.amhazinggames.com/api/health` answers
+     `"env":"production"`, and that `https://jball.amhazinggames.com/` answers
+     a 301 to it.
+  4. Prove an install moves:
+     `STAGE=revisit OLD=https://jball.amhazinggames.com NEW=https://jumbuck.amhazinggames.com PROFILE=<same dir> node tools/test/moved.mjs`.
+  5. Run the live drive against `https://jumbuck.amhazinggames.com`.
+  6. Point dash's monitor at the new address (dash `shared/monitors.ts`, on
+     dash `dev`) and md-claude's portfolio row
+     (`knowledge/projects/active-portfolio.md`). The monitor follows
+     redirects, so until then it still passes through the old address.
+  Then clear this block.
 
 ### Deploy procedure (standing)
 
@@ -18,17 +34,28 @@ Workers `jball`). Format:
   remote branch with a clean tree, or it refuses.
 - **After landing on `dev`:** check out `origin/dev`, then
   `npm run deploy:dev`. Check
-  `https://jball-dev.amhazinggames.com/api/health` answers `"env":"dev"`,
+  `https://jumbuck-dev.amhazinggames.com/api/health` answers `"env":"dev"`,
   then run the drive against the live site
-  (`BASE=https://jball-dev.amhazinggames.com OUT=shots/live npm run shots`):
+  (`BASE=https://jumbuck-dev.amhazinggames.com OUT=shots/live npm run shots`):
   the zone injects an analytics beacon that only the live site shows.
 - **Every ff to `main`:** fast-forward (`git push origin origin/dev:main`),
   check out `origin/main`, `npm run deploy:production`. Check
-  `https://jball.amhazinggames.com/api/health` answers `"env":"production"`
+  `https://jumbuck.amhazinggames.com/api/health` answers `"env":"production"`
   with the right `version`, the menu footer carries the `main` sha, and
   `/robots.txt` allows crawling. No D1 yet, so no migrations to check.
 - Uptime: dash watches production (`shared/monitors.ts`) from dash's next
   deploy after 20261207.
+
+### Changed
+
+- **New addresses**: `jumbuck.amhazinggames.com`, and the review site moves
+  to `jumbuck-dev.`. The first addresses (`jball.`, `jball-dev.`) redirect
+  to the same page at the new one. A copy installed from an old address
+  gets a service worker that retires it, then reloads onto the new address
+  once the player is on the menu. Chrome and Edge 149+ can move the
+  home-screen install itself; elsewhere, install again from the new
+  address. Best scores stay with the old address, because the browser keeps
+  them per address.
 
 ## [0.1.0] — 2026-12-07
 

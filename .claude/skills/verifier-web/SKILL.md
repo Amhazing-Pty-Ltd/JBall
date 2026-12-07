@@ -1,7 +1,7 @@
 ---
 name: verifier-web
 description: >-
-  Browser verification for Jumbuck (repo Jumbuck, hosts jball): build, serve the production
+  Browser verification for Jumbuck (repo Jumbuck, hosts jumbuck, Workers jball): build, serve the production
   bundle through the Worker with `wrangler dev`, run the Playwright drive
   (`npm run shots`) and look at the screenshots. Use when verifying a change,
   confirming a fix, or capturing evidence for the paddock, HUD, menu or

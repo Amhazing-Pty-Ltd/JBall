@@ -14,6 +14,15 @@ function buildSha(): string {
   }
 }
 
+// Jumbuck's first addresses. Chrome and Edge 149+ move an install from one to
+// the new address once the old one allows it (worker/routes.ts serves its
+// /.well-known/web-app-origin-association). Dev and production share this
+// build, so both are named; each old address allows only its own successor.
+// Spread in, because the plugin's manifest type has no field for it yet.
+const MIGRATE_FROM = {
+  migrate_from: [{ id: 'https://jball.amhazinggames.com/' }, { id: 'https://jball-dev.amhazinggames.com/' }],
+}
+
 export default defineConfig({
   define: {
     __BUILD_SHA__: JSON.stringify(buildSha()),
@@ -36,6 +45,7 @@ export default defineConfig({
         background_color: '#2f5d27',
         display: 'standalone',
         orientation: 'any',
+        id: '/',
         start_url: '/',
         categories: ['games'],
         icons: [
@@ -44,6 +54,7 @@ export default defineConfig({
           { src: '/icon-maskable-192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
           { src: '/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
+        ...MIGRATE_FROM,
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
