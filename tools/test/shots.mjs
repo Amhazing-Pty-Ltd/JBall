@@ -188,7 +188,13 @@ async function desktop(browser) {
   await page.mouse.click(p3.x, p3.y)
   // Enter pressed just as the level clears (a keyboard player building) must
   // not skip the result: the dialog's button waits a moment.
-  if (await waitStatus(page, 'cleared')) await page.keyboard.press('Enter')
+  // (The dialog takes a moment to mount and focus its button: press at 150 and 300 ms.)
+  if (await waitStatus(page, 'cleared')) {
+    await settle(page, 150)
+    await page.keyboard.press('Enter')
+    await settle(page, 150)
+    await page.keyboard.press('Enter')
+  }
   await settle(page, 400)
   const cleared = await page.getByRole('dialog', { name: 'Level 1 cleared' }).isVisible()
   check(cleared, 'claiming 75% clears the level, and Enter pressed as it clears does not skip the result')
@@ -212,7 +218,9 @@ async function desktop(browser) {
     g.timeLeft = 0.2
   })
   if (await waitStatus(page, 'over')) {
+    await settle(page, 150)
     await page.keyboard.press('Space')
+    await settle(page, 150)
     await page.keyboard.press('Enter')
   }
   await settle(page, 800)
