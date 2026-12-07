@@ -327,6 +327,10 @@ function buildFence(g: Game, f: Fence): void {
     if (h.state !== 'growing') continue
     h.tip = h.dir < 0 ? Math.max(h.target, h.tip - step) : Math.min(h.target, h.tip + step)
   }
+  // Settle the whole tick before deciding anything, so the outcome never
+  // depends on which half is checked first.
+  const knockers = new Set<Ball>()
+  const finished: Rect[] = []
   for (const h of f.halves) {
     if (h.state !== 'growing') continue
     const rect = halfRect(f, h)
@@ -335,15 +339,23 @@ function buildFence(g: Game, f: Fence): void {
       h.state = 'broken'
       bounceOff(hit, rect)
       g.events.push({ type: 'fence-break', rect })
-      loseLife(g, 'fence')
-      if (g.status !== 'playing') return
-      continue
-    }
-    if (h.tip === h.target) {
+      knockers.add(hit)
+    } else if (h.tip === h.target) {
       h.state = 'done'
-      claimEmptyGround(g, solidify(g, rect))
-      if (g.status !== 'playing') return
+      finished.push(rect)
     }
+  }
+  // Finished halves count first: a clear and a knock on the same tick is a
+  // clear, as a clear beats the clock running out.
+  for (const rect of finished) {
+    claimEmptyGround(g, solidify(g, rect))
+    if (g.status !== 'playing') return
+  }
+  // One life per jumbuck that knocked fence down: both halves cover the start
+  // cell, so one touch there breaks both but costs one life.
+  for (let n = 0; n < knockers.size; n++) {
+    loseLife(g, 'fence')
+    if (g.status !== 'playing') return
   }
   if (f.halves.every((h) => h.state !== 'growing')) {
     g.fence = null

@@ -132,6 +132,21 @@ describe('fences', () => {
     expect(g.balls[0].vy).toBeLessThan(0)
   })
 
+  it('cost one life when one jumbuck knocks both halves down where they start', () => {
+    // Both halves cover the start cell (12, 5); a jumbuck just above it heads in.
+    const g = paddock([[12.5, 4.4, 4, 4]])
+    expect(startFence(g, 12, 5, 'h')).toBeNull()
+    const events: GameEvent[] = []
+    for (let i = 0; i < ticksFor(0.25); i++) {
+      tick(g)
+      events.push(...drainEvents(g))
+    }
+    expect(events.filter((e) => e.type === 'fence-break')).toHaveLength(2)
+    expect(events.filter((e) => e.type === 'life-lost')).toHaveLength(1)
+    expect(g.lives).toBe(livesFor(1) - 1)
+    expect(g.status).toBe('playing')
+  })
+
   it('leave the half still growing alone when the other one finishes', () => {
     const g = paddock([[17.5, 9.5, 0.001, 0.001]])
     // Horizontal fence on row 5 from column 1: the left half is finished at once, the right has 17 cells to go.
@@ -161,6 +176,33 @@ describe('levels', () => {
     expect(g.balls).toHaveLength(ballCount(2))
     expect(g.claimed).toBe(0)
     expect(g.score).toBe(score)
+  })
+
+  it('clear when one half finishes the level on the tick the other is knocked down, whichever half is which', () => {
+    // 180 open cells, 132 claimed: a vertical fence in column 16 finishing its
+    // three-cell half claims the 3 more that clear the level. On the last life,
+    // a jumbuck reaches the other half on that same tick (61).
+    const outcome = (cy: number, up: boolean) => {
+      const g = paddock([])
+      for (let y = 1; y <= 10; y++) for (let x = 1; x <= 13; x++) g.cells[y * 20 + x] = SOLID
+      g.cells[10 * 20 + 14] = SOLID
+      g.cells[10 * 20 + 15] = SOLID
+      g.claimed = 132
+      const t = 61
+      const x = 17 + BALL_RADIUS + (t - 0.5) / 60
+      g.balls = [up ? { x, y: 4.5 + t / 60, vx: -4, vy: -4 } : { x, y: 7.5 - t / 60, vx: -4, vy: 4 }]
+      g.lives = 1
+      expect(startFence(g, 16, cy, 'v')).toBeNull()
+      const types: string[] = []
+      for (let i = 0; i < 200 && g.status === 'playing'; i++) {
+        tick(g)
+        types.push(...drainEvents(g).map((e) => e.type))
+      }
+      expect(types).toContain('fence-break')
+      return g.status
+    }
+    expect(outcome(8, false)).toBe('cleared')
+    expect(outcome(3, true)).toBe('cleared')
   })
 
   it('cost a life when the clock runs out, and refill it', () => {
