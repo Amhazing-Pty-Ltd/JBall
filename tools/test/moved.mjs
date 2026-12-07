@@ -58,8 +58,12 @@ if (STAGE === 'install') {
   check(arrived, `the installed copy ends up at ${NEW}`)
   console.log(`      navigations: ${trail.join(' → ')}`)
   if (arrived) {
-    const title = await page.title()
-    check(title.startsWith('Jumbuck'), `the game loads there (title "${title}")`)
+    // The dev site's title starts "DEV · ", so look for the menu's Play button.
+    const play = await page
+      .getByRole('button', { name: 'Play', exact: true })
+      .waitFor({ timeout: 30_000 })
+      .then(() => true, () => false)
+    check(play, `the game loads there (title "${await page.title()}", Play button showing)`)
   }
 
   // A fresh visit to the old address must now go to the network and redirect:
