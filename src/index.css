@@ -1,5 +1,5 @@
 /* Jumbuck. Guides read: form-factor-adaptation (targets, safe areas, labels),
-   motion (reduced motion), dark-mode (color-scheme). */
+   motion (reduced motion), dark-mode (color-scheme), slider, switch. */
 
 :root {
   --outer: #2f5d27;
@@ -7,6 +7,10 @@
   --hud-ink: #f4f1e6;
   --hud-dim: #b9c9a8;
   --brand-yellow: #ffe800;
+  /* The direction button: keep in step with DIR_BUTTON_PX and DIR_MARGIN_PX
+     in src/game/layout.ts, which lays the paddock out around it. */
+  --dir-size: 60px;
+  --dir-margin: 12px;
   color-scheme: light dark;
 }
 
@@ -147,6 +151,7 @@ body {
     flex: 1;
     flex-direction: column;
     align-items: stretch;
+    justify-content: flex-start;
     flex-wrap: nowrap;
   }
   .hud-stats {
@@ -157,12 +162,14 @@ body {
   .hud-stats dd {
     font-size: 16px;
   }
+  /* The cog goes to the top of the column, away from the thumb that works
+     the direction button at the bottom. */
   .hud-tools {
-    margin-top: auto;
-    justify-content: space-between;
+    order: -1;
+    margin-bottom: 8px;
   }
   .hud-progress {
-    margin: 8px 0 0;
+    margin: auto 0 0;
   }
 }
 
@@ -196,6 +203,56 @@ body {
 
 .in-game .paddock {
   cursor: crosshair;
+}
+
+/* The fence-direction button floats in a bottom corner of the stage, where a
+   thumb rests on a phone; the paddock is drawn clear of it. */
+.dir-button {
+  position: absolute;
+  bottom: var(--dir-margin);
+  z-index: 2;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.35);
+}
+
+.dir-button[data-side='right'] {
+  right: var(--dir-margin);
+}
+
+.dir-button[data-side='left'] {
+  left: var(--dir-margin);
+}
+
+/* ── Settings ────────────────────────────────────────────────────────── */
+
+/* The volume slider is a native range input: keyboard, screen reader and
+   touch support for free (guide: slider). */
+.sound-volume {
+  display: grid;
+  grid-template-columns: auto 1fr 3.25em;
+  align-items: center;
+  gap: 10px;
+}
+
+.sound-volume input[type='range'] {
+  inline-size: 100%;
+  block-size: 2.75rem;
+  margin: 0;
+  accent-color: var(--mantine-primary-color-filled);
+}
+
+.sound-volume input[type='range']:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.sound-volume output {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.sound-volume[data-disabled] {
+  opacity: 0.5;
 }
 
 /* ── Menu ────────────────────────────────────────────────────────────── */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FIELDS } from '../../engine/rules'
-import { DIR_RESERVE_PX, bestField, coversCorner, layoutFor, type Reserve } from './layout'
+import { DIR_RESERVE_PX, bestField, coversCorner, layoutFor, needsTurn, turnFor, type Reserve } from './layout'
 
 // Canvas sizes the game meets: phones both ways (HUD on top, or down the side), a tablet, desktops.
 const CANVASES: Array<[number, number]> = [
@@ -79,5 +79,27 @@ describe('the paddock shape for a new game', () => {
       const s = layoutFor(cw, ch, f.w, f.h, r).s
       for (const other of FIELDS) expect(s).toBeGreaterThanOrEqual(layoutFor(cw, ch, other.w, other.h, r).s)
     }
+  })
+})
+
+describe('turning with the screen', () => {
+  it('turns the paddock with the glass: anticlockwise when the phone goes anticlockwise', () => {
+    expect(turnFor(0, 90)).toBe('ccw')
+    expect(turnFor(90, 0)).toBe('cw')
+    expect(turnFor(0, 270)).toBe('cw')
+    expect(turnFor(270, 0)).toBe('ccw')
+    expect(turnFor(270, 180)).toBe('cw')
+    expect(turnFor(180, 270)).toBe('ccw')
+    // A window resized on a desktop: no angle change.
+    expect(turnFor(0, 0)).toBe('cw')
+  })
+
+  it('only when the paddock and the stage disagree about which way is long', () => {
+    expect(needsTurn(20, 30, 726, 390)).toBe(true)
+    expect(needsTurn(30, 20, 390, 664)).toBe(true)
+    expect(needsTurn(30, 20, 726, 390)).toBe(false)
+    expect(needsTurn(20, 30, 390, 664)).toBe(false)
+    expect(needsTurn(30, 20, 500, 500)).toBe(false)
+    expect(needsTurn(30, 20, 0, 0)).toBe(false)
   })
 })

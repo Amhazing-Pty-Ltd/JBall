@@ -1,20 +1,19 @@
 import { ActionIcon, Tooltip } from '@mantine/core'
-import { IconArrowsHorizontal, IconArrowsVertical, IconHeartFilled, IconPlayerPauseFilled } from '@tabler/icons-react'
+import { IconArrowsHorizontal, IconArrowsVertical, IconHeartFilled, IconSettings } from '@tabler/icons-react'
 import type { ReactElement } from 'react'
 import { CLEAR_FRACTION } from '../../engine/rules'
 import type { Hud as HudState } from '../game/controller'
+import type { Side } from '../lib/controls'
 
 const clock = (s: number): string => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
 interface Props {
   hud: HudState
-  onToggle(): void
-  onPause(): void
+  onSettings(): void
 }
 
-/** The bar over the paddock: level, lives, claimed, clock, score, and the two controls. */
-export function Hud({ hud, onToggle, onPause }: Props): ReactElement {
-  const across = hud.orientation === 'h'
+/** The bar over the paddock: level, lives, claimed, clock, score, and the cog (pause and settings). */
+export function Hud({ hud, onSettings }: Props): ReactElement {
   const target = Math.round(CLEAR_FRACTION * 100)
   return (
     <header className="hud">
@@ -45,21 +44,11 @@ export function Hud({ hud, onToggle, onPause }: Props): ReactElement {
           </div>
         </dl>
         <div className="hud-tools">
-          <Tooltip label="Change fence direction (Space or right-click)" openDelay={400}>
-            <ActionIcon
-              size={44}
-              radius="md"
-              variant="filled"
-              className="hud-dir"
-              aria-label={across ? 'Fence direction: across. Change to up and down' : 'Fence direction: up and down. Change to across'}
-              onClick={onToggle}
-            >
-              {across ? <IconArrowsHorizontal size={26} stroke={2.4} /> : <IconArrowsVertical size={26} stroke={2.4} />}
+          <Tooltip label="Pause and settings (P or Escape)" openDelay={400}>
+            <ActionIcon size={44} radius="md" variant="default" aria-label="Pause and settings" onClick={onSettings}>
+              <IconSettings size={24} />
             </ActionIcon>
           </Tooltip>
-          <ActionIcon size={44} radius="md" variant="default" aria-label="Pause" onClick={onPause}>
-            <IconPlayerPauseFilled size={22} />
-          </ActionIcon>
         </div>
       </div>
       <div
@@ -74,5 +63,34 @@ export function Hud({ hud, onToggle, onPause }: Props): ReactElement {
         <span className="hud-progress-goal" style={{ left: `${target}%` }} />
       </div>
     </header>
+  )
+}
+
+interface DirProps {
+  across: boolean
+  side: Side
+  onToggle(): void
+}
+
+/**
+ * The fence-direction button, floating in a bottom corner of the paddock's
+ * stage, where a thumb rests (the paddock is laid out around it:
+ * src/game/layout.ts). Its label names the direction now.
+ */
+export function DirButton({ across, side, onToggle }: DirProps): ReactElement {
+  return (
+    <Tooltip label="Change fence direction (Space or right-click)" openDelay={400} position={side === 'right' ? 'left' : 'right'}>
+      <ActionIcon
+        size="var(--dir-size)"
+        radius="xl"
+        variant="filled"
+        className="dir-button"
+        data-side={side}
+        aria-label={across ? 'Fence direction: across. Change to up and down' : 'Fence direction: up and down. Change to across'}
+        onClick={onToggle}
+      >
+        {across ? <IconArrowsHorizontal size={32} stroke={2.4} /> : <IconArrowsVertical size={32} stroke={2.4} />}
+      </ActionIcon>
+    </Tooltip>
   )
 }

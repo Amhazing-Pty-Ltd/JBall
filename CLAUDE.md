@@ -10,6 +10,10 @@ file holds only what is specific to this repo.
 
 Address the user as "mate" at least once in every reply (the context canary).
 
+Brand: adopted md-claude brand change 20261208-one-yellow
+(the menu footer's mark; the game's icons are its own. Check the feed,
+`md-claude/assets/brand/CHANGES.md`, before any UI work and any ff or cut.)
+
 ## Repo class and workflow
 
 - **App class: `dev` → `main`, two hosted environments** (md-claude "Games &
@@ -78,13 +82,18 @@ frame.
 | `engine/bot.ts` | a simple player: the menu's attract mode, and the win-rate test |
 | `engine/*.test.ts` | rules, determinism, and bot clear rate per level |
 | `src/game/controller.ts` | frame loop, canvas sizing, pointer/touch/keyboard input, HUD and event callbacks |
-| `src/game/render.ts`, `sprites.ts` | the canvas drawing: cached paddock layer, fences, claim fade, splinters, the mob |
+| `src/game/render.ts`, `sprites.ts` | the canvas drawing: cached paddock layer, post-and-rail fences, claim fade, splinters, the mob, the kelpies |
 | `src/App.tsx` | screens: menu, play, paused, cleared, game over; best scores |
 | `src/ui/` | HUD, how to play, dev ribbon |
 | `src/lib/scores.ts` | best-score helpers (pure, tested) |
 | `worker/` | `/api/health`, robots.txt, `X-Robots-Tag: noindex` on dev, the first addresses' redirects |
 | `public/_headers` | CSP and security headers (applied by Cloudflare's asset serving, so `wrangler dev` or deployed; never `vite preview`) |
 | `src/lib/update.ts` | a new build's reload, held until the player is on the menu |
+| `src/game/layout.ts` | where the paddock sits, kept clear of the direction button's corner; which shape suits the screen; when and which way to turn it |
+| `src/sound/` | sound effects: recipes as data (`sounds.ts`), the synth (`synth.ts`), the player (`sfx.ts`) |
+| `src/lib/settings.ts`, `controls.ts` | sound and button settings, each one JSON value in TinyBase |
+| `src/ui/Settings.tsx` | the settings panel (in the cog's pause dialog and from the menu) |
+| `tools/sounds/render.mjs` | `npm run sounds`: every sound to a WAV, failing if one would clip |
 | `tools/test/update.mjs` | the update check: a new build reaches a returning player |
 | `tools/deploy-gate.mjs` | refuses a deploy that isn't exactly the remote branch |
 | `tools/icons/` | the icon master (`art.svg.mjs`) and `npm run icons` |
@@ -107,7 +116,9 @@ serves `public/_headers`, so only then is the CSP check real. It plays the
 built game at desktop, iPhone portrait and landscape, and a dark-mode Pixel:
 fences, swipes, right-click, Space, a fence knocked down, pause, a level
 cleared, game over, scores kept over a reload, and offline play through the
-service worker. **Look at the pictures** before landing anything visual.
+service worker. Also the direction button's corner (hidden, moved left), the
+paddock turning mid-game both ways, and the sound marks each event leaves
+(`performance.mark('sfx:<name>')`, written only under webdriver). **Look at the pictures** before landing anything visual.
 
 Stop servers with `fuser -k <port>/tcp`, never `pkill -f`.
 
@@ -179,6 +190,19 @@ and name the guide ids in the devlog fragment. Never run the upstream
 - **The cleared and game-over buttons ignore presses for 600 ms** after the
   dialog opens, so a Space or Enter still in flight from play can't skip the
   result. A test that clicks them must wait.
+- **The paddock turns with the phone, mid-game** (`rotateGame`, called from
+  the controller's `fit()`). The direction is the change in
+  `screen.orientation.angle`: +90 is the phone turned anticlockwise, and the
+  paddock turns the same way as the glass. No change (a desktop window
+  resized past square) turns it clockwise. Playwright's mobile emulation
+  gives landscape 90 and portrait 0.
+- **The direction button's corner is kept clear by the layout**, not by
+  z-order: `layoutFor` takes a `Reserve`. `--dir-size`/`--dir-margin` in
+  `src/index.css` must match `DIR_BUTTON_PX`/`DIR_MARGIN_PX`.
+- **Sound has no compressor on the output** (Chrome's starts clamped and
+  ducks the first sound). Keep every recipe's peak under full scale: the
+  unit test sums simultaneous gains, `npm run sounds` measures the real
+  render. Sounds play only after the first gesture.
 - **Touch: when one finger lifts, any other finger still down is resting**
   (a thumb holding the phone) and its release builds nothing. That lets a
   tap through whichever lands first.

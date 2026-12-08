@@ -35,7 +35,7 @@ export default defineConfig({
       // Registered from main.tsx (virtual:pwa-register), so there is no
       // inline script and the CSP keeps script-src 'self'.
       injectRegister: false,
-      includeAssets: ['favicon.svg', 'favicon-32.png', 'apple-touch-icon.png', 'amhazing-bulb-light.svg', 'amhazing-bulb-dark.svg'],
+      includeAssets: ['favicon.svg', 'favicon-32.png', 'apple-touch-icon.png', 'amhazing-mark-web.svg', 'amhazing-mark-dark-web.svg'],
       manifest: {
         name: 'Jumbuck: pen the mob',
         short_name: 'Jumbuck',

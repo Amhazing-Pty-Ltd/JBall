@@ -3,11 +3,26 @@
 // HUD changes) and `onEvent` (cleared, over, a life lost). Nothing here
 // re-renders React per frame.
 
-import { advance, createGame, drainEvents, nextLevel, startFence, type Game, type GameEvent, type Orientation } from '../../engine/engine'
+import {
+  advance,
+  claimedFraction,
+  createGame,
+  drainEvents,
+  nextLevel,
+  rotateGame,
+  startFence,
+  type Game,
+  type GameEvent,
+  type Orientation,
+} from '../../engine/engine'
 import { botTurn } from '../../engine/bot'
 import { createRng, type Rng } from '../../engine/rng'
-import { fieldFor, type Field } from '../../engine/rules'
-import { Renderer, layoutFor, type Layout } from './render'
+import type { Field } from '../../engine/rules'
+import type { Side } from '../lib/controls'
+import { sfx } from '../sound/sfx'
+import { claimStep, soundFor } from '../sound/sounds'
+import { DIR_RESERVE_PX, bestField, layoutFor, needsTurn, turnFor, type Layout, type Reserve } from './layout'
+import { Renderer } from './render'
 
 export type Mode = 'attract' | 'play'
 
@@ -44,6 +59,8 @@ interface Press {
 }
 
 const randomSeed = (): number => (crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff) || 1
+/** The screen's turn from its natural way up, in degrees (0 where the browser can't say). */
+const screenAngle = (): number => (typeof screen !== 'undefined' && screen.orientation ? screen.orientation.angle : 0)
 
 export class GameController {
   readonly renderer = new Renderer()
@@ -57,6 +74,10 @@ export class GameController {
   private presses = new Map<number, Press>()
   private lastPointer = 'mouse'
   private layout: Layout = { s: 10, ox: 0, oy: 0 }
+  /** The direction button's corner, kept clear of the paddock (null when there is no button). */
+  private reserve: Reserve | null = null
+  /** screen.orientation.angle when the paddock was last fitted: which way the phone turned since. */
+  private angle = screenAngle()
   private dpr = 1
   private raf = 0
   private last = 0
@@ -131,6 +152,14 @@ export class GameController {
     this.emitHud()
   }
 
+  /** Where the direction button floats (or null, none): the paddock is laid out around it. */
+  setButtonSide(side: Side | null): void {
+    const next = side ? { side, size: DIR_RESERVE_PX } : null
+    if (next?.side === this.reserve?.side) return
+    this.reserve = next
+    this.fit()
+  }
+
   /** For the browser drive and debugging: the live engine state. */
   get state(): Game {
     return this.game
@@ -143,7 +172,7 @@ export class GameController {
 
   private fieldNow(): Field {
     const r = this.canvas.getBoundingClientRect()
-    return fieldFor(r.width > 0 && r.height > 0 ? r.width / r.height : 1.5)
+    return bestField(r.width, r.height, this.reserve)
   }
 
   private freshGame(level: number): Game {
@@ -164,7 +193,17 @@ export class GameController {
       this.canvas.width = w
       this.canvas.height = h
     }
-    this.layout = layoutFor(r.width, r.height, this.game.w, this.game.h)
+    // The screen turned between portrait and landscape: turn the paddock with
+    // it, mid-game, so it suits the new shape (src/game/layout.ts, turnFor).
+    const angle = screenAngle()
+    if (!this.pendingNew && needsTurn(this.game.w, this.game.h, r.width, r.height)) {
+      this.game = rotateGame(this.game, turnFor(this.angle, angle))
+      this.cursor = null
+      this.presses.clear()
+      this.emitHud(true)
+    }
+    this.angle = angle
+    this.layout = layoutFor(r.width, r.height, this.game.w, this.game.h, this.reserve)
   }
 
   private frame = (now: number): void => {
@@ -198,11 +237,19 @@ export class GameController {
         advance(this.game, dt)
       }
     }
-    for (const e of drainEvents(this.game)) {
+    const events = drainEvents(this.game)
+    // A clear lands with the claim that made it: let the clear sound alone.
+    const clearing = events.some((e) => e.type === 'cleared')
+    for (const e of events) {
       if (e.type === 'fence-break') this.renderer.burst(e.rect, now / 1000)
-      if (this.mode === 'play') this.on.onEvent(e)
+      if (this.mode !== 'play') continue
+      const sound = soundFor(e)
+      if (sound === 'claim') {
+        if (!clearing) sfx('claim', { step: claimStep(claimedFraction(this.game)) })
+      } else if (sound) sfx(sound)
+      this.on.onEvent(e)
     }
-    this.layout = layoutFor(this.canvas.width / this.dpr, this.canvas.height / this.dpr, this.game.w, this.game.h)
+    this.layout = layoutFor(this.canvas.width / this.dpr, this.canvas.height / this.dpr, this.game.w, this.game.h, this.reserve)
     const previewO = [...this.presses.values()].at(-1)?.dragO ?? this.orientation
     this.renderer.draw(this.ctx, this.game, this.layout, this.dpr, now / 1000, {
       cursor: this.cursor,
@@ -241,7 +288,10 @@ export class GameController {
   build(cx: number, cy: number, o: Orientation): void {
     if (!this.inputOn) return
     const why = startFence(this.game, cx, cy, o)
-    if (why && why !== 'outside' && why !== 'not-playing') this.renderer.refuse(cx, cy, performance.now() / 1000)
+    if (why && why !== 'outside' && why !== 'not-playing') {
+      this.renderer.refuse(cx, cy, performance.now() / 1000)
+      sfx('nope')
+    }
   }
 
   private listen(): void {

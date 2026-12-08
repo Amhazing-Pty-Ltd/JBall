@@ -30,8 +30,38 @@ All notable changes to Jumbuck (repo `Amhazing-Pty-Ltd/Jumbuck`, hosts
 - Uptime: dash watches production (`shared/monitors.ts`) from dash's next
   deploy after 20261207.
 
+### Added
+
+- **Sound.** Synthesised on the device with Web Audio, so there is nothing
+  to download and it works offline (the Insignia pattern). A yip as the
+  kelpies set off; a note when ground is claimed, climbing the scale as the
+  paddock fills; a whistle and a run when a level clears, and a longer one
+  for a new best; a knock and a bleat when a fence comes down; a buzz for a
+  fence that can't start; beeps when the clock runs out; a falling tune at
+  game over. Settings has a master switch, a volume slider and a switch for
+  each kind (building, rewards, mishaps), each with a sample to hear.
+  `npm run sounds` renders every sound to a WAV and fails if one would clip.
+- **Kelpies.** Two black-and-tan kelpies run each fence out, one pulling
+  each end, and the fence they leave is the same post-and-rail fence as the
+  paddock's boundary, not a yellow bar.
+- **The paddock turns with the phone.** Turn a phone between portrait and
+  landscape mid-game and the paddock turns a quarter with it, the way the
+  glass turned, so it keeps filling the screen. The fence going up, the
+  ground, the score and the lives all carry on.
+- **The cog.** One button pauses and opens the settings (P and Escape still
+  pause). Settings also open from the menu.
+- **The direction button** moves to the bottom-right corner of the paddock's
+  screen, where a thumb rests, and the paddock is laid out to keep clear of
+  it. On a phone it can sit bottom left instead (where a thumb joystick
+  usually goes); on a desktop it can be hidden, since Space and right-click
+  turn the fence too.
+
 ### Changed
 
+- **The Amhazing mark** in the menu footer is the 2026 bulb, a light and
+  dark pair (md-claude brand change `20261208-one-yellow`).
+- On a phone on its side, the HUD column puts the cog at the top, away from
+  the direction button.
 - **New addresses**: `jumbuck.amhazinggames.com`, and the review site moves
   to `jumbuck-dev.`. The first addresses (`jball.`, `jball-dev.`) redirect
   to the same page at the new one. A copy installed from an old address

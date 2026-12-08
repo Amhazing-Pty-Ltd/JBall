@@ -1,18 +1,22 @@
 import { Button, Group, Modal, Stack, Table, Text, Title } from '@mantine/core'
-import { IconPlayerPlayFilled } from '@tabler/icons-react'
-import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
+import { IconPlayerPlayFilled, IconSettings } from '@tabler/icons-react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react'
 import { useTable, useValue } from 'tinybase/ui-react'
 import { CLEAR_FRACTION, ballCount } from '../engine/rules'
 import type { GameEvent } from '../engine/engine'
 import { GAME_NAME, GAME_TAGLINE } from '../shared/game'
 import { APP_VERSION } from '../shared/version'
 import { GameController, type Hud as HudState } from './game/controller'
+import { dirButtonSide } from './lib/controls'
 import { BUILD_SHORT } from './lib/env'
 import { KEEP, SCORES_TABLE, overflow, placeFor, ranked } from './lib/scores'
+import { useControlSettings, useIsTouch } from './lib/settings'
 import { setIdle } from './lib/update'
+import { sfx } from './sound/sfx'
 import { store } from './store/store'
 import { HowToPlay } from './ui/HowToPlay'
-import { Hud } from './ui/Hud'
+import { DirButton, Hud } from './ui/Hud'
+import { SettingsPanel } from './ui/Settings'
 
 type Screen = 'menu' | 'play' | 'paused' | 'cleared' | 'over'
 
@@ -39,6 +43,10 @@ export default function App(): ReactElement {
   const [screen, setScreen] = useState<Screen>('menu')
   const [hud, setHud] = useState<HudState>(EMPTY_HUD)
   const [howTo, setHowTo] = useState<'closed' | 'open' | 'first'>('closed')
+  /** Settings opened from the menu (in play, the cog's pause dialog holds them). */
+  const [menuSettings, setMenuSettings] = useState(false)
+  const controls = useControlSettings()
+  const touch = useIsTouch()
   // What the cleared and game-over dialogs show, copied when the event lands so
   // a dialog fading out never shows the next game's numbers.
   const [result, setResult] = useState<{ level: number; score: number; bonus: number; claimed: number; place: number | null }>({
@@ -79,6 +87,8 @@ export default function App(): ReactElement {
       shownAt.current = performance.now()
       setResult({ level: g.level, score: g.score, bonus: 0, claimed: Math.floor((g.claimed / g.interior) * 100), place })
       setScreen('over')
+      // After the knock or the clock that ended it.
+      sfx(place === 1 ? 'best' : 'over', { delay: 0.45 })
     }
   }, [])
 
@@ -133,12 +143,21 @@ export default function App(): ReactElement {
 
   const best = ranked(scores).slice(0, 5)
   const inGame = screen !== 'menu'
+  const side = dirButtonSide(controls, touch)
+
+  // The paddock is laid out around the direction button's corner, before the
+  // next frame deals a new game its shape (a layout effect: it runs in the
+  // same commit as the click that started play).
+  useLayoutEffect(() => {
+    ctl.current?.setButtonSide(inGame ? side : null)
+  }, [inGame, side])
 
   return (
     <div className={`app ${inGame ? 'in-game' : 'at-menu'}`}>
-      {inGame && <Hud hud={hud} onToggle={() => ctl.current?.toggleOrientation()} onPause={pause} />}
+      {inGame && <Hud hud={hud} onSettings={pause} />}
       <main className="stage">
         <canvas ref={canvasRef} className="paddock" aria-label={`${GAME_NAME} paddock`} />
+        {screen === 'play' && side && <DirButton across={hud.orientation === 'h'} side={side} onToggle={() => ctl.current?.toggleOrientation()} />}
         {screen === 'menu' && (
           <section className="menu" aria-labelledby="menu-title">
             <Stack gap="md" align="center">
@@ -151,9 +170,14 @@ export default function App(): ReactElement {
               <Button size="lg" leftSection={<IconPlayerPlayFilled size={20} />} onClick={play} autoFocus>
                 Play
               </Button>
-              <Button variant="subtle" color="gray" onClick={() => setHowTo('open')}>
-                How to play
-              </Button>
+              <Group gap="xs" justify="center">
+                <Button variant="subtle" color="gray" onClick={() => setHowTo('open')}>
+                  How to play
+                </Button>
+                <Button variant="subtle" color="gray" leftSection={<IconSettings size={18} />} onClick={() => setMenuSettings(true)}>
+                  Settings
+                </Button>
+              </Group>
               {best.length > 0 && (
                 <div className="menu-scores">
                   <Text size="sm" fw={700} ta="center" mb={4}>
@@ -174,8 +198,9 @@ export default function App(): ReactElement {
               )}
               <footer className="menu-foot">
                 <picture>
-                  <source srcSet="/amhazing-bulb-dark.svg" media="(prefers-color-scheme: dark)" />
-                  <img src="/amhazing-bulb-light.svg" alt="" width={28} height={28} />
+                  {/* The 2026 mark, a light/dark pair (md-claude brand change 20261208-one-yellow). It is 1087 × 1740. */}
+                  <source srcSet="/amhazing-mark-dark-web.svg" media="(prefers-color-scheme: dark)" />
+                  <img src="/amhazing-mark-web.svg" alt="" width={18} height={28} />
                 </picture>
                 <span>
                   An Amhazing game · v{APP_VERSION} · build {BUILD_SHORT}
@@ -195,18 +220,30 @@ export default function App(): ReactElement {
         </Group>
       </Modal>
 
-      <Modal opened={screen === 'paused' && howTo === 'closed'} onClose={resume} title="Paused" centered size="sm">
-        <Stack gap="sm">
+      <Modal opened={screen === 'paused' && howTo === 'closed'} onClose={resume} title="Paused" centered size="md">
+        <Stack gap="md">
           <Button onClick={resume} data-autofocus>
             Resume
           </Button>
-          <Button variant="default" onClick={() => setHowTo('open')}>
-            How to play
-          </Button>
-          <Button variant="default" onClick={toMenu}>
-            Quit to menu
-          </Button>
+          <SettingsPanel />
+          <Group grow>
+            <Button variant="default" onClick={() => setHowTo('open')}>
+              How to play
+            </Button>
+            <Button variant="default" onClick={toMenu}>
+              Quit to menu
+            </Button>
+          </Group>
         </Stack>
+      </Modal>
+
+      <Modal opened={menuSettings} onClose={() => setMenuSettings(false)} title="Settings" centered size="md">
+        <SettingsPanel />
+        <Group justify="flex-end" mt="md">
+          <Button onClick={() => setMenuSettings(false)} data-autofocus>
+            Done
+          </Button>
+        </Group>
       </Modal>
 
       <Modal

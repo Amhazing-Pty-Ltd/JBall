@@ -92,3 +92,20 @@ export function bestField(cssW: number, cssH: number, reserve: Reserve | null = 
   }
   return best
 }
+
+/**
+ * Which way to turn the paddock when the screen goes from portrait to
+ * landscape or back, from the change in `screen.orientation.angle`. The angle
+ * grows as the device turns anticlockwise (Android's ROTATION_90 and iOS's
+ * landscape-left are both a quarter turn to the left), and the paddock turns
+ * with the glass, so what was at the top of the phone stays at its top edge.
+ * A desktop window being resized has no angle change: clockwise.
+ */
+export function turnFor(angleBefore: number, angleAfter: number): 'cw' | 'ccw' {
+  const d = (((angleAfter - angleBefore) % 360) + 360) % 360
+  return d === 90 ? 'ccw' : 'cw'
+}
+
+/** Should a w × h paddock be turned to suit a cssW × cssH stage? Only when one is wide and the other tall. */
+export const needsTurn = (w: number, h: number, cssW: number, cssH: number): boolean =>
+  cssW > 0 && cssH > 0 && cssW !== cssH && w !== h && w > h !== cssW > cssH
