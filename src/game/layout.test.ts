@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest'
+import { FIELDS } from '../../engine/rules'
+import { DIR_RESERVE_PX, bestField, coversCorner, layoutFor, type Reserve } from './layout'
+
+// Canvas sizes the game meets: phones both ways (HUD on top, or down the side), a tablet, desktops.
+const CANVASES: Array<[number, number]> = [
+  [390, 664],
+  [412, 700],
+  [360, 560],
+  [726, 390],
+  [800, 360],
+  [768, 900],
+  [1280, 728],
+  [1920, 1000],
+  [500, 500],
+]
+const SIDES: Reserve[] = [
+  { side: 'right', size: DIR_RESERVE_PX },
+  { side: 'left', size: DIR_RESERVE_PX },
+]
+
+describe('the paddock layout', () => {
+  it('fills the canvas, centred, with no button to keep clear', () => {
+    const L = layoutFor(1280, 728, 30, 20)
+    expect(L.s).toBe(35)
+    expect(L.oy).toBe(Math.round((728 - 35 * 20) / 2))
+    expect(L.ox).toBe(Math.round((1280 - 35 * 30) / 2))
+  })
+
+  it('never puts a cell under the direction button, and stays on the canvas', () => {
+    for (const [cw, ch] of CANVASES) {
+      for (const f of [...FIELDS, ...FIELDS.map((f) => ({ w: f.h, h: f.w }))]) {
+        for (const r of SIDES) {
+          const L = layoutFor(cw, ch, f.w, f.h, r)
+          const at = `${cw}×${ch} ${f.w}×${f.h} ${r.side}`
+          expect(coversCorner(L, f.w, f.h, cw, ch, r), at).toBe(false)
+          expect(L.ox, at).toBeGreaterThanOrEqual(0)
+          expect(L.oy, at).toBeGreaterThanOrEqual(0)
+          expect(L.ox + L.s * f.w, at).toBeLessThanOrEqual(cw)
+          expect(L.oy + L.s * f.h, at).toBeLessThanOrEqual(ch)
+        }
+      }
+    }
+  })
+
+  it('moves nothing when the button sits in spare space already', () => {
+    // A wide desktop with a 30 × 20 paddock: the button's corner is in the margin beside it.
+    expect(layoutFor(1280, 728, 30, 20, SIDES[0])).toEqual(layoutFor(1280, 728, 30, 20))
+  })
+
+  it('keeps the cells as big as it can around the button', () => {
+    for (const [cw, ch] of CANVASES) {
+      for (const f of FIELDS) {
+        const free = layoutFor(cw, ch, f.w, f.h).s
+        const kept = layoutFor(cw, ch, f.w, f.h, SIDES[0]).s
+        expect(kept).toBeLessThanOrEqual(free)
+        // Never worse than giving up the button's whole row.
+        const row = layoutFor(cw, ch - DIR_RESERVE_PX, f.w, f.h).s
+        expect(kept).toBeGreaterThanOrEqual(row)
+      }
+    }
+  })
+})
+
+describe('the paddock shape for a new game', () => {
+  it('is tall on a portrait phone and wide on a landscape one', () => {
+    for (const r of [null, ...SIDES]) {
+      const tall = bestField(390, 664, r)
+      expect(tall.h).toBeGreaterThan(tall.w)
+      const wide = bestField(726, 390, r)
+      expect(wide.w).toBeGreaterThan(wide.h)
+    }
+  })
+
+  it('picks the shape with the biggest cells once the button is placed', () => {
+    for (const [cw, ch] of CANVASES) {
+      const r = SIDES[0]
+      const f = bestField(cw, ch, r)
+      const s = layoutFor(cw, ch, f.w, f.h, r).s
+      for (const other of FIELDS) expect(s).toBeGreaterThanOrEqual(layoutFor(cw, ch, other.w, other.h, r).s)
+    }
+  })
+})

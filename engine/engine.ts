@@ -81,6 +81,8 @@ export interface Game {
   cells: Uint8Array
   /** Level clock (seconds) when each cell became solid; -1 = from the start. Drives the claim animation. */
   claimedAt: Float64Array
+  /** 1 where a fence stands (the boundary and every fence finished since): solid ground that is not claimed paddock. */
+  fenced: Uint8Array
   balls: Ball[]
   fence: Fence | null
   level: number
@@ -130,6 +132,7 @@ export function createGame(opts: NewGame): Game {
     h: opts.h,
     cells: new Uint8Array(opts.w * opts.h),
     claimedAt: new Float64Array(opts.w * opts.h),
+    fenced: new Uint8Array(opts.w * opts.h),
     balls: [],
     fence: null,
     level: 1,
@@ -164,6 +167,7 @@ export function startLevel(g: Game, level: number): void {
     for (let x = 0; x < g.w; x++) {
       const edge = x === 0 || y === 0 || x === g.w - 1 || y === g.h - 1
       g.cells[idx(g, x, y)] = edge ? SOLID : OPEN
+      g.fenced[idx(g, x, y)] = edge ? 1 : 0
       g.claimedAt[idx(g, x, y)] = -1
     }
   }
@@ -381,11 +385,13 @@ function setSolid(g: Game, x: number, y: number): boolean {
   return true
 }
 
+/** A finished half: its cells become fence. Returns how many were open. */
 function solidify(g: Game, rect: Rect): number {
   let n = 0
   for (let y = Math.round(rect.y0); y < Math.round(rect.y1); y++) {
     for (let x = Math.round(rect.x0); x < Math.round(rect.x1); x++) {
       if (setSolid(g, x, y)) n++
+      g.fenced[idx(g, x, y)] = 1
     }
   }
   return n
@@ -463,6 +469,67 @@ function loseLife(g: Game, reason: 'fence' | 'time'): void {
     g.fence = null
     g.events.push({ type: 'over' })
   }
+}
+
+export type Turn = 'cw' | 'ccw'
+
+/** A rectangle turned a quarter clockwise inside a paddock `h` cells tall. */
+const turnRect = (r: Rect, h: number): Rect => ({ x0: h - r.y1, x1: h - r.y0, y0: r.x0, y1: r.x1 })
+
+/** The game turned a quarter clockwise: the paddock's top edge becomes its right edge. */
+function turnCw(g: Game): Game {
+  const { w, h } = g
+  // Cell (x, y) goes to (h - 1 - y, x) in a paddock h wide and w tall;
+  // a point (x, y) goes to (h - y, x), and a velocity (vx, vy) to (-vy, vx).
+  const cells = new Uint8Array(w * h)
+  const claimedAt = new Float64Array(w * h)
+  const fenced = new Uint8Array(w * h)
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const from = y * w + x
+      const to = x * h + (h - 1 - y)
+      cells[to] = g.cells[from]
+      claimedAt[to] = g.claimedAt[from]
+      fenced[to] = g.fenced[from]
+    }
+  }
+  let fence: Fence | null = null
+  if (g.fence) {
+    const f = g.fence
+    // An across fence (along x) runs down the turned paddock with its halves
+    // as they were; a down fence (along y) runs across it, measured from the
+    // other end, so each half's direction flips.
+    const halves = f.halves.map((half): Half =>
+      f.o === 'h'
+        ? { ...half }
+        : { dir: half.dir === 1 ? -1 : 1, tip: h - half.tip, target: h - half.target, state: half.state },
+    )
+    halves.sort((a, b) => a.dir - b.dir)
+    fence = { o: f.o === 'h' ? 'v' : 'h', cx: h - 1 - f.cy, cy: f.cx, halves: [halves[0], halves[1]] }
+  }
+  return {
+    ...g,
+    w: h,
+    h: w,
+    cells,
+    claimedAt,
+    fenced,
+    balls: g.balls.map((b) => ({ x: h - b.y, y: b.x, vx: -b.vy, vy: b.vx })),
+    fence,
+    rng: { ...g.rng },
+    events: g.events.map((e) => (e.type === 'fence-break' ? { ...e, rect: turnRect(e.rect, h) } : e)),
+  }
+}
+
+/**
+ * The same game turned a quarter (the phone turned between portrait and
+ * landscape): every cell, jumbuck and the fence going up, so play carries on
+ * in a paddock that suits the screen. Returns a new game; the old one is left
+ * as it was.
+ */
+export function rotateGame(g: Game, turn: Turn): Game {
+  const once = turnCw(g)
+  return turn === 'cw' ? once : turnCw(turnCw(once))
 }
 
 /** Take the events since the last call. */

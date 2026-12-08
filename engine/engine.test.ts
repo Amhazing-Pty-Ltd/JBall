@@ -8,6 +8,7 @@ import {
   drainEvents,
   isSolid,
   nextLevel,
+  rotateGame,
   startFence,
   tick,
   type Game,
@@ -255,6 +256,120 @@ describe('paddock shapes', () => {
       const open = (f.w - 2) * (f.h - 2)
       expect(open).toBeGreaterThanOrEqual(500)
       expect(open).toBeLessThanOrEqual(550)
+    }
+  })
+})
+
+describe('turning the paddock (the phone turned mid-game)', () => {
+  const count = (a: ArrayLike<number>) => Array.from(a).reduce((n, v) => n + v, 0)
+
+  it('swaps its sides and keeps everything that counts', () => {
+    const g = createGame({ seed: 9, w: 30, h: 20, level: 3 })
+    g.lives = 999
+    run(g, 2)
+    startFence(g, 10, 7, 'v')
+    run(g, 3)
+    for (const turn of ['cw', 'ccw'] as const) {
+      const t = rotateGame(g, turn)
+      expect([t.w, t.h]).toEqual([g.h, g.w])
+      for (const k of ['level', 'lives', 'score', 'timeLeft', 'clock', 'status', 'interior', 'claimed'] as const) expect(t[k], k).toEqual(g[k])
+      expect(count(t.cells)).toBe(count(g.cells))
+      expect(count(t.fenced)).toBe(count(g.fenced))
+      expect(t.balls).toHaveLength(g.balls.length)
+      expect(solidBoxOverlap(t)).toBe(false)
+    }
+  })
+
+  it('turns clockwise and back: top-left moving right goes top-right moving down, or bottom-left moving up', () => {
+    const g = paddock([[2, 1.5, 4, 0]])
+    const cw = rotateGame(g, 'cw')
+    expect(cw.balls[0]).toEqual({ x: 12 - 1.5, y: 2, vx: -0, vy: 4 })
+    const ccw = rotateGame(g, 'ccw')
+    expect(ccw.balls[0].x).toBeCloseTo(1.5)
+    expect(ccw.balls[0].y).toBeCloseTo(20 - 2)
+    expect(ccw.balls[0].vx).toBeCloseTo(0)
+    expect(ccw.balls[0].vy).toBeCloseTo(-4)
+    // The boundary's top row is the right column after a clockwise turn.
+    for (let y = 0; y < cw.h; y++) expect(isSolid(cw, cw.w - 1, y)).toBe(true)
+  })
+
+  it('comes back to the same game after four turns, or a turn each way', () => {
+    const g = createGame({ seed: 5, w: 30, h: 20, level: 2 })
+    run(g, 1.5)
+    startFence(g, 12, 9, 'h')
+    run(g, 0.5)
+    const same = (a: Game, b: Game) => {
+      expect([a.w, a.h]).toEqual([b.w, b.h])
+      expect(Array.from(a.cells)).toEqual(Array.from(b.cells))
+      expect(Array.from(a.fenced)).toEqual(Array.from(b.fenced))
+      a.balls.forEach((ball, i) => {
+        for (const k of ['x', 'y', 'vx', 'vy'] as const) expect(ball[k]).toBeCloseTo(b.balls[i][k], 9)
+      })
+      expect(a.fence?.o).toBe(b.fence?.o)
+      expect([a.fence?.cx, a.fence?.cy]).toEqual([b.fence?.cx, b.fence?.cy])
+      a.fence?.halves.forEach((half, i) => {
+        expect(half.dir).toBe(b.fence!.halves[i].dir)
+        expect(half.tip).toBeCloseTo(b.fence!.halves[i].tip, 9)
+        expect(half.target).toBeCloseTo(b.fence!.halves[i].target, 9)
+      })
+    }
+    same(rotateGame(rotateGame(g, 'cw'), 'ccw'), g)
+    same(rotateGame(rotateGame(rotateGame(rotateGame(g, 'cw'), 'cw'), 'cw'), 'cw'), g)
+  })
+
+  it('leaves the game it turned alone', () => {
+    const g = createGame({ seed: 3, w: 30, h: 20 })
+    const before = { cells: Array.from(g.cells), balls: JSON.stringify(g.balls), w: g.w }
+    rotateGame(g, 'cw')
+    expect({ cells: Array.from(g.cells), balls: JSON.stringify(g.balls), w: g.w }).toEqual(before)
+  })
+
+  it('lets a fence turned while it goes up finish and claim the same ground', () => {
+    for (const o of ['h', 'v'] as const) {
+      for (const turn of ['cw', 'ccw'] as const) {
+        // One jumbuck parked in the far corner; a fence from (4, 5) shuts off the near side.
+        const make = () => {
+          const g = paddock([[17.5, 9.5, 0.001, 0.001]])
+          expect(startFence(g, 4, 5, o)).toBeNull()
+          run(g, 0.3)
+          return g
+        }
+        const plain = make()
+        run(plain, 3)
+        let turned = rotateGame(make(), turn)
+        expect(turned.fence?.o).toBe(o === 'h' ? 'v' : 'h')
+        run(turned, 3)
+        expect(turned.fence, `${o} ${turn}`).toBeNull()
+        expect(turned.claimed, `${o} ${turn}`).toBe(plain.claimed)
+        expect(turned.score, `${o} ${turn}`).toBe(plain.score)
+        expect(count(turned.fenced)).toBe(count(plain.fenced))
+        turned = rotateGame(turned, turn === 'cw' ? 'ccw' : 'cw')
+        expect(Array.from(turned.cells)).toEqual(Array.from(plain.cells))
+      }
+    }
+  })
+
+  it('marks only fence as fence: the boundary and finished halves, not claimed ground', () => {
+    const g = paddock([[17.5, 9.5, 0.001, 0.001]])
+    expect(count(g.fenced)).toBe(2 * 20 + 2 * 10)
+    startFence(g, 4, 5, 'v')
+    run(g, 3)
+    expect(count(g.fenced)).toBe(2 * 20 + 2 * 10 + 10)
+    expect(g.claimed).toBeGreaterThan(10)
+  })
+
+  it('keeps jumbucks off solid ground when turned at any moment', () => {
+    for (const seed of [11, 12, 13]) {
+      let g = createGame({ seed, w: 30, h: 20, level: 5 })
+      g.lives = 999
+      g.timeLeft = 999
+      for (let i = 0; i < ticksFor(30); i++) {
+        if (!g.fence && i % 89 === 0) startFence(g, 1 + (i % (g.w - 2)), 1 + (i % (g.h - 2)), i % 2 ? 'h' : 'v')
+        if (i % 613 === 0) g = rotateGame(g, i % 2 ? 'cw' : 'ccw')
+        tick(g)
+        if (g.status !== 'playing') break
+        if (i % 7 === 0) expect(solidBoxOverlap(g)).toBe(false)
+      }
     }
   })
 })
