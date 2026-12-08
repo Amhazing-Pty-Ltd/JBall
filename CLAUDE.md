@@ -54,9 +54,9 @@ Address the user as "mate" at least once in every reply (the context canary).
   both. The drive passed 49/49 against the new production address.
 - No accounts, no D1, no leaderboard yet: the Worker serves the PWA, answers
   `/api/health` and keeps dev out of search.
-- Uptime: production is in dash's `shared/monitors.ts` at the new address
-  (on dash `dev`, proved with `checkTarget` against the live site); it
-  starts watching on dash's next ff and hand deploy, which is Harry's call.
+- Uptime: dash watches production at the new address (`shared/monitors.ts`,
+  live since dash's ff of 20261209 at 3800087, version 2b77d6af; first
+  check up, HTTP 200).
 
 ## Stack (Insignia/SpellRR pattern, minus accounts)
 
