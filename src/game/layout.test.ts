@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FIELDS } from '../../engine/rules'
-import { DIR_RESERVE_PX, bestField, coversCorner, layoutFor, needsTurn, turnFor, type Reserve } from './layout'
+import { DIR_RESERVE_PX, angleAfterChange, angleOf, bestField, coversCorner, layoutFor, needsTurn, turnFor, type Reserve } from './layout'
 
 // Canvas sizes the game meets: phones both ways (HUD on top, or down the side), a tablet, desktops.
 const CANVASES: Array<[number, number]> = [
@@ -92,6 +92,28 @@ describe('turning with the screen', () => {
     expect(turnFor(180, 270)).toBe('ccw')
     // A window resized on a desktop: no angle change.
     expect(turnFor(0, 0)).toBe('cw')
+  })
+
+  it('keeps the angle through a flip from one landscape to the other, so the next turn goes with the glass', () => {
+    // Portrait (0), turned anticlockwise to landscape (90), flipped to the other landscape (270).
+    let kept = 90
+    kept = angleAfterChange(kept, 270)
+    expect(kept).toBe(270)
+    // Back to portrait is a turn anticlockwise (270 to 360).
+    expect(turnFor(kept, 0)).toBe('ccw')
+    // Measured from the stale 90 it went clockwise: the bug.
+    expect(turnFor(90, 0)).toBe('cw')
+    // A quarter turn is left for fit(), whichever comes first.
+    expect(angleAfterChange(0, 90)).toBe(0)
+    expect(angleAfterChange(90, 90)).toBe(90)
+  })
+
+  it('reads the angle from screen.orientation, or from iOS 15\'s window.orientation', () => {
+    expect(angleOf({ angle: 270 }, 90)).toBe(270)
+    expect(angleOf(undefined, 90)).toBe(90)
+    expect(angleOf(undefined, -90)).toBe(270)
+    expect(angleOf(undefined, 180)).toBe(180)
+    expect(angleOf(undefined, undefined)).toBe(0)
   })
 
   it('only when the paddock and the stage disagree about which way is long', () => {

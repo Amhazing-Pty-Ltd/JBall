@@ -7,6 +7,10 @@
   --hud-ink: #f4f1e6;
   --hud-dim: #b9c9a8;
   --brand-yellow: #ffe800;
+  /* An on switch, the slider's fill and a focus ring inside a dialog. The
+     brand yellow is 1.25:1 on a white dialog, so light mode takes the HUD's
+     dark green; on a dark dialog the yellow reads. */
+  --control-on: #1f3f1a;
   /* The direction button: keep in step with DIR_BUTTON_PX and DIR_MARGIN_PX
      in src/game/layout.ts, which lays the paddock out around it. */
   --dir-size: 60px;
@@ -18,7 +22,17 @@
   :root {
     --outer: #1b3517;
     --hud-bg: #122710;
+    --control-on: var(--brand-yellow);
   }
+}
+
+/* Mantine rings keyboard focus in the primary colour, the brand yellow,
+   which vanishes on a white dialog. Inside dialogs the ring is the control
+   colour; on the green HUD and menu the yellow ring stays. */
+.mantine-Modal-content .mantine-focus-auto:focus-visible,
+.mantine-Modal-content .mantine-Switch-input:focus-visible + .mantine-Switch-track {
+  outline: 2px solid var(--control-on);
+  outline-offset: 2px;
 }
 
 html,
@@ -237,11 +251,11 @@ body {
   inline-size: 100%;
   block-size: 2.75rem;
   margin: 0;
-  accent-color: var(--mantine-primary-color-filled);
+  accent-color: var(--control-on);
 }
 
 .sound-volume input[type='range']:focus-visible {
-  outline: 2px solid var(--mantine-primary-color-filled);
+  outline: 2px solid var(--control-on);
   outline-offset: 2px;
   border-radius: 4px;
 }

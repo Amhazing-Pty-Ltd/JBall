@@ -82,6 +82,22 @@ export function gainFor(name: SoundName, s: SoundSettings, preview = false): num
   return s.volume * s.volume
 }
 
+/** Can anything play under these settings? If not, a tap need not wake the audio hardware. */
+export const anyAudible = (s: SoundSettings): boolean => s.on && s.volume > 0 && (s.building || s.rewards || s.mishaps)
+
+/**
+ * At most this many sounds start within TOGETHER_S of each other. Any two
+ * stay under full scale; three (a claim, a knock and a refused tap, say) can
+ * pass it, and there is no compressor to catch them (`npm run sounds` renders
+ * every mix that can start together, up to this many, and fails on a clip).
+ */
+export const MAX_TOGETHER = 2
+export const TOGETHER_S = 0.05
+
+/** Is there room for a sound starting at `at` (audio-clock seconds), given when the others start? */
+export const roomAt = (starts: readonly number[], at: number): boolean =>
+  starts.filter((t) => Math.abs(t - at) < TOGETHER_S).length < MAX_TOGETHER
+
 /**
  * The sound a game event makes, or null. Game over is the app's to sound
  * (`best` or `over`, as it knows whether the score made the board), and a
@@ -94,7 +110,9 @@ export function soundFor(e: GameEvent): SoundName | null {
     case 'fence-break':
       return 'knock'
     case 'claim':
-      return 'claim'
+      // A half that finishes as it starts (its start cell touching a fence)
+      // claims that one cell: no reward before any ground is penned.
+      return e.cells > 1 ? 'claim' : null
     case 'life-lost':
       return e.reason === 'time' ? 'timeup' : null
     case 'cleared':
@@ -102,6 +120,23 @@ export function soundFor(e: GameEvent): SoundName | null {
     default:
       return null
   }
+}
+
+/**
+ * The sounds one frame's events make, each at most once. Two halves of a
+ * fence can send two of the same event on one tick (a knock at the shared
+ * start cell, a claim when both finish together), and the same waveform
+ * twice at once doubles its peak past full scale. A clear lands with the
+ * claim that made it, so the clear sounds alone.
+ */
+export function soundsFor(events: readonly GameEvent[]): SoundName[] {
+  const clearing = events.some((e) => e.type === 'cleared')
+  const out: SoundName[] = []
+  for (const e of events) {
+    const s = soundFor(e)
+    if (s && !out.includes(s) && !(s === 'claim' && clearing)) out.push(s)
+  }
+  return out
 }
 
 // ── Recipes ──────────────────────────────────────────────────────────────

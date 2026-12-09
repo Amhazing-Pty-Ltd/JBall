@@ -171,6 +171,27 @@ async function desktop(browser) {
   check(await settings.getByRole('switch', { name: 'Show the direction button', exact: true }).isVisible(), 'desktop settings: the direction button can be hidden')
   check(await settings.getByRole('slider', { name: 'Volume', exact: true }).isVisible(), 'settings: a volume slider')
   await page.screenshot({ path: `${OUT}/desktop-settings.png` })
+  // A keyboard user can see where they are: the focus ring on a switch and on
+  // the slider stands out from the white dialog (3:1, WCAG 1.4.11). Mantine
+  // draws it in the primary colour, the brand yellow, which is 1.25:1.
+  for (const [role, name] of [['switch', 'Sound effects'], ['slider', 'Volume']]) {
+    await settings.getByRole(role, { name, exact: true }).focus()
+    await page.keyboard.press('Shift+Tab')
+    await page.keyboard.press('Tab')
+    const ring = await page.evaluate(() => {
+      const el = document.activeElement
+      const target = el.matches('.mantine-Switch-input') ? el.nextElementSibling : el
+      const outline = getComputedStyle(target).outlineColor
+      const ground = getComputedStyle(el.closest('.mantine-Modal-content')).backgroundColor
+      const lum = (c) => {
+        const [r, g, b] = c.match(/[\d.]+/g).slice(0, 3).map(Number).map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+      }
+      const [a, b] = [lum(outline), lum(ground)].sort((x, y) => y - x)
+      return { outline, ground, ratio: (a + 0.05) / (b + 0.05), visible: getComputedStyle(target).outlineStyle !== 'none' }
+    })
+    check(ring.visible && ring.ratio >= 3, `settings: the focus ring on the ${role} shows on the dialog (${ring.outline} on ${ring.ground}, ${ring.ratio.toFixed(2)}:1)`)
+  }
   await settings.getByRole('button', { name: 'Done', exact: true }).click()
   await settle(page)
 
@@ -519,6 +540,41 @@ async function phone(browser, label, device, scheme) {
       await waitIdle(page, 10000)
       const done = await state(page)
       check(!done.fence && done.claimed > after.claimed && done.lives === after.lives, `${label}: the turned fence finishes and claims ground (${done.claimed - after.claimed} cells)`)
+    }
+
+    // Flipped from one landscape to the other, then back to portrait. The
+    // flip resizes nothing, so only the orientation event can tell the game
+    // the angle moved: without it the turn back goes against the glass.
+    {
+      await waitIdle(page)
+      const port = page.viewportSize()
+      await page.setViewportSize({ width: port.height, height: port.width }) // landscape, angle 90
+      await settle(page, 300)
+      const cdp = await ctx.newCDPSession(page)
+      const land = page.viewportSize()
+      await cdp.send('Emulation.setDeviceMetricsOverride', {
+        width: land.width,
+        height: land.height,
+        deviceScaleFactor: device.deviceScaleFactor,
+        mobile: true,
+        screenOrientation: { type: 'landscapeSecondary', angle: 270 },
+      })
+      await settle(page, 300)
+      const angleFlip = await page.evaluate(() => screen.orientation.angle)
+      const far = await openCell(page, true)
+      await page.evaluate((far) => {
+        window.__jball.state.balls = [{ x: far.x + 0.5, y: far.y + 0.5, vx: 0.001, vy: 0.001 }]
+      }, far)
+      const before = await state(page)
+      const ball0 = await page.evaluate(() => ({ ...window.__jball.state.balls[0] }))
+      await page.setViewportSize({ width: land.height, height: land.width }) // portrait, angle 0
+      await settle(page, 300)
+      const angleBack = await page.evaluate(() => screen.orientation.angle)
+      const ball = await page.evaluate(() => window.__jball.state.balls[0])
+      // 270 to 0 is a quarter turn anticlockwise: a point (x, y) goes to (y, w - x).
+      const ok = angleFlip === 270 && angleBack === 0 && Math.abs(ball.x - ball0.y) < 0.3 && Math.abs(ball.y - (before.w - ball0.x)) < 0.3
+      check(ok, `${label}: flipped landscape to landscape (angle ${angleFlip}), the turn back to portrait (angle ${angleBack}) still goes with the glass`)
+      await cdp.detach()
     }
 
     // Turned on its side between levels: the next level gets a paddock that fits.

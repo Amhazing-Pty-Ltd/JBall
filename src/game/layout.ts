@@ -106,6 +106,29 @@ export function turnFor(angleBefore: number, angleAfter: number): 'cw' | 'ccw' {
   return d === 90 ? 'ccw' : 'cw'
 }
 
+/**
+ * The angle to measure the next turn from, after a screen orientation change
+ * event. A half turn (one landscape to the other) changes no size, so `fit()`
+ * never hears of it: keep the new angle now, or the next quarter turn is
+ * measured from the old one and the paddock turns against the glass. A
+ * quarter turn is left to `fit()`, as its resize can come before or after
+ * the event.
+ */
+export function angleAfterChange(kept: number, now: number): number {
+  return (((now - kept) % 360) + 360) % 360 === 180 ? now : kept
+}
+
+/**
+ * The screen's turn from its natural way up, in degrees, growing as it turns
+ * anticlockwise. iOS before 16.4 has no `screen.orientation`, only
+ * `window.orientation` (-90, 0, 90 or 180, positive anticlockwise). 0 where
+ * the browser can't say.
+ */
+export function angleOf(orientation: { angle: number } | undefined, legacy: unknown): number {
+  if (orientation) return orientation.angle
+  return typeof legacy === 'number' ? (((legacy % 360) + 360) % 360) : 0
+}
+
 /** Should a w × h paddock be turned to suit a cssW × cssH stage? Only when one is wide and the other tall. */
 export const needsTurn = (w: number, h: number, cssW: number, cssH: number): boolean =>
   cssW > 0 && cssH > 0 && cssW !== cssH && w !== h && w > h !== cssW > cssH

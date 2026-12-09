@@ -20,8 +20,8 @@ import { createRng, type Rng } from '../../engine/rng'
 import type { Field } from '../../engine/rules'
 import type { Side } from '../lib/controls'
 import { sfx } from '../sound/sfx'
-import { claimStep, soundFor } from '../sound/sounds'
-import { DIR_RESERVE_PX, bestField, layoutFor, needsTurn, turnFor, type Layout, type Reserve } from './layout'
+import { claimStep, soundsFor } from '../sound/sounds'
+import { DIR_RESERVE_PX, angleAfterChange, angleOf, bestField, layoutFor, needsTurn, turnFor, type Layout, type Reserve } from './layout'
 import { Renderer } from './render'
 
 export type Mode = 'attract' | 'play'
@@ -59,8 +59,9 @@ interface Press {
 }
 
 const randomSeed = (): number => (crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff) || 1
-/** The screen's turn from its natural way up, in degrees (0 where the browser can't say). */
-const screenAngle = (): number => (typeof screen !== 'undefined' && screen.orientation ? screen.orientation.angle : 0)
+/** The screen's turn from its natural way up, in degrees (src/game/layout.ts, angleOf). */
+const screenAngle = (): number =>
+  typeof window === 'undefined' ? 0 : angleOf(typeof screen !== 'undefined' ? screen.orientation : undefined, (window as { orientation?: unknown }).orientation)
 
 export class GameController {
   readonly renderer = new Renderer()
@@ -238,16 +239,12 @@ export class GameController {
       }
     }
     const events = drainEvents(this.game)
-    // A clear lands with the claim that made it: let the clear sound alone.
-    const clearing = events.some((e) => e.type === 'cleared')
+    if (this.mode === 'play') {
+      for (const s of soundsFor(events)) sfx(s, s === 'claim' ? { step: claimStep(claimedFraction(this.game)) } : {})
+    }
     for (const e of events) {
       if (e.type === 'fence-break') this.renderer.burst(e.rect, now / 1000)
-      if (this.mode !== 'play') continue
-      const sound = soundFor(e)
-      if (sound === 'claim') {
-        if (!clearing) sfx('claim', { step: claimStep(claimedFraction(this.game)) })
-      } else if (sound) sfx(sound)
-      this.on.onEvent(e)
+      if (this.mode === 'play') this.on.onEvent(e)
     }
     this.layout = layoutFor(this.canvas.width / this.dpr, this.canvas.height / this.dpr, this.game.w, this.game.h, this.reserve)
     const previewO = [...this.presses.values()].at(-1)?.dragO ?? this.orientation
@@ -381,5 +378,15 @@ export class GameController {
     }
     document.addEventListener('visibilitychange', onHidden)
     this.unlisten.push(() => document.removeEventListener('visibilitychange', onHidden))
+    // A half turn (one landscape to the other) resizes nothing, so fit() never
+    // sees it; keep its angle here, or the next turn goes the wrong way.
+    const onTurned = () => {
+      this.angle = angleAfterChange(this.angle, screenAngle())
+    }
+    const so = typeof screen !== 'undefined' ? screen.orientation : undefined
+    const turnTarget: EventTarget = so ?? window
+    const turnType = so ? 'change' : 'orientationchange'
+    turnTarget.addEventListener(turnType, onTurned)
+    this.unlisten.push(() => turnTarget.removeEventListener(turnType, onTurned))
   }
 }

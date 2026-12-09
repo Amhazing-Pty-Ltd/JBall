@@ -41,6 +41,7 @@ function SoundSettings(): ReactElement {
       </Title>
       <Stack gap="sm">
         <Switch
+          color="var(--control-on)"
           label="Sound effects"
           checked={s.on}
           onChange={(e) => {
@@ -70,6 +71,7 @@ function SoundSettings(): ReactElement {
           <Group key={k.value} justify="space-between" wrap="nowrap" align="flex-start" gap="xs">
             {/* The label alone names it; the description is read once, by aria-describedby, not twice. */}
             <Switch
+              color="var(--control-on)"
               label={k.label}
               aria-label={k.label}
               description={k.help}
@@ -121,6 +123,7 @@ function ControlSettings(): ReactElement {
       ) : (
         // The switch carries its own name: with a description, Mantine's label wraps both and the name reads twice.
         <Switch
+          color="var(--control-on)"
           label="Show the direction button"
           aria-label="Show the direction button"
           description="Space and right-click turn the fence as well."
