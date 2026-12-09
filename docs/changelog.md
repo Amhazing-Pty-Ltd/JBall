@@ -27,8 +27,28 @@ All notable changes to Jumbuck (repo `Amhazing-Pty-Ltd/Jumbuck`, hosts
   `https://jumbuck.amhazinggames.com/api/health` answers `"env":"production"`
   with the right `version`, the menu footer carries the `main` sha, and
   `/robots.txt` allows crawling. No D1 yet, so no migrations to check.
-- Uptime: dash watches production (`shared/monitors.ts`) from dash's next
-  deploy after 20261207.
+- Uptime: dash watches production (`shared/monitors.ts`), live since
+  dash's ff of 20261209.
+
+## [0.2.0] — 2026-12-09
+
+Sound, kelpies and a paddock that turns with the phone, at Jumbuck's new
+address. A pre-release sweep (the engine and the turn; sound and settings;
+drawing, UI and the Worker) found no blockers and six minor faults, all
+fixed before release with a test behind each.
+
+**Highlights**
+
+- Sound, made on the device: a yip, a note for each patch claimed, a
+  whistle at a clear, a knock when a fence comes down. Settings has a
+  switch for each kind and a volume slider.
+- Two kelpies run each fence out, and the fence they leave is the
+  paddock's own post-and-rail fence.
+- Turn the phone mid-game and the paddock turns a quarter with it.
+- One cog pauses and opens the settings; the direction button sits in a
+  bottom corner, left or right on a phone, hideable on a desktop.
+- The game lives at `jumbuck.amhazinggames.com`; the first address
+  redirects.
 
 ### Added
 
@@ -39,8 +59,10 @@ All notable changes to Jumbuck (repo `Amhazing-Pty-Ltd/Jumbuck`, hosts
   for a new best; a knock and a bleat when a fence comes down; a buzz for a
   fence that can't start; beeps when the clock runs out; a falling tune at
   game over. Settings has a master switch, a volume slider and a switch for
-  each kind (building, rewards, mishaps), each with a sample to hear.
-  `npm run sounds` renders every sound to a WAV and fails if one would clip.
+  each kind (building, rewards, mishaps), each with a sample to hear. One
+  frame's events sound each once and at most two sounds start together, so
+  nothing passes full scale. `npm run sounds` renders every sound, and
+  every mix that can start together, to WAVs and fails if one would clip.
 - **Kelpies.** Two black-and-tan kelpies run each fence out, one pulling
   each end, and the fence they leave is the same post-and-rail fence as the
   paddock's boundary, not a yellow bar.
@@ -58,10 +80,6 @@ All notable changes to Jumbuck (repo `Amhazing-Pty-Ltd/Jumbuck`, hosts
 
 ### Changed
 
-- **The Amhazing mark** in the menu footer is the 2026 bulb, a light and
-  dark pair (md-claude brand change `20261208-one-yellow`).
-- On a phone on its side, the HUD column puts the cog at the top, away from
-  the direction button.
 - **New addresses**: `jumbuck.amhazinggames.com`, and the review site moves
   to `jumbuck-dev.`. The first addresses (`jball.`, `jball-dev.`) redirect
   to the same page at the new one. A copy installed from an old address
@@ -70,6 +88,28 @@ All notable changes to Jumbuck (repo `Amhazing-Pty-Ltd/Jumbuck`, hosts
   home-screen install itself; elsewhere, install again from the new
   address. Best scores stay with the old address, because the browser keeps
   them per address.
+- **The Amhazing mark** in the menu footer is the 2026 bulb, a light and
+  dark pair (md-claude brand change `20261208-one-yellow`).
+- On a phone on its side, the HUD column puts the cog at the top, away from
+  the direction button.
+- In light mode the settings' switches, volume slider and keyboard focus
+  ring are the HUD's dark green: the brand yellow measured 1.25:1 on the
+  white dialog. Dark mode keeps the yellow.
+
+### Fixed (pre-release sweep)
+
+- Flipping a phone from one landscape to the other, then turning it back
+  to portrait, turned the paddock against the glass: the flip resizes
+  nothing, so the angle the turn was measured from went stale.
+- iOS before 16.4 (no `screen.orientation`) always turned the paddock
+  clockwise; it now reads `window.orientation`.
+- Two of the same sound at once (a knock on both halves of a fence, a claim
+  as both halves finish) could pass full scale at full volume.
+- A claim note played the moment a fence started against another fence,
+  before any ground was penned.
+- With the volume at 0 or every kind switched off, each tap still woke the
+  audio hardware for eight seconds. Audio now also wakes on the release of
+  a tap, which is when iPhones allow it.
 
 ## [0.1.0] — 2026-12-07
 

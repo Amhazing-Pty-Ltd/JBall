@@ -195,14 +195,26 @@ and name the guide ids in the devlog fragment. Never run the upstream
   `screen.orientation.angle`: +90 is the phone turned anticlockwise, and the
   paddock turns the same way as the glass. No change (a desktop window
   resized past square) turns it clockwise. Playwright's mobile emulation
-  gives landscape 90 and portrait 0.
+  gives landscape 90 and portrait 0. **A flip from one landscape to the
+  other resizes nothing**, so `fit()` never sees it: the controller keeps
+  that angle from the orientation change event (`angleAfterChange`), and
+  the drive flips with CDP `Emulation.setDeviceMetricsOverride`
+  (`landscapeSecondary`, 270).
 - **The direction button's corner is kept clear by the layout**, not by
   z-order: `layoutFor` takes a `Reserve`. `--dir-size`/`--dir-margin` in
   `src/index.css` must match `DIR_BUTTON_PX`/`DIR_MARGIN_PX`.
 - **Sound has no compressor on the output** (Chrome's starts clamped and
   ducks the first sound). Keep every recipe's peak under full scale: the
   unit test sums simultaneous gains, `npm run sounds` measures the real
-  render. Sounds play only after the first gesture.
+  render. Sounds play only after the first gesture. **Sounds add up**: one
+  frame's events sound each name once (`soundsFor`), and at most two
+  sounds start together (`roomAt`, `MAX_TOGETHER`), because any pair stays
+  under full scale and three can pass it. `npm run sounds` renders every
+  mix that can start together; a new sound must pass it too.
+- **Mantine rings keyboard focus in the brand yellow**, 1.25:1 on a white
+  dialog. Inside dialogs the ring, the switches and the volume slider use
+  `--control-on` (the HUD's dark green in light mode, the yellow in dark);
+  a new control in a dialog takes it too. The drive measures the ring.
 - **Touch: when one finger lifts, any other finger still down is resting**
   (a thumb holding the phone) and its release builds nothing. That lets a
   tap through whichever lands first.
